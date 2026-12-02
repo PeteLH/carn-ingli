@@ -61,7 +61,7 @@ async function freshJson(repo,path){
   catch(e){return rawJson(repo,path);}
 }
 async function getFile(repo,path,token){
-  try{var j=await api("GET",repoPath(repo)+"/contents/"+path+"?ref=main",null,token);
+  try{var j=await api("GET",repoPath(repo)+"/contents/"+path+"?ref=main&t="+Date.now(),null,token);
     return {sha:j.sha,data:JSON.parse(td.decode(unb64(j.content)))};}
   catch(e){if(e.status===404)return {sha:null,data:null};throw e;}
 }
@@ -70,16 +70,28 @@ function putFile(repo,path,bytes,sha,msg,token){
   return api("PUT",repoPath(repo)+"/contents/"+path,body,token);
 }
 /* read, change, save; if someone else saved first, read again and redo the change */
+/* GitHub can hand back the previous copy for a few seconds after a save */
+var LAST={},STALE_MS=20000;
+function pause(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function isStale(repo,path,sha){var l=LAST[repo+"/"+path];return !!(l&&sha!==l.sha&&Date.now()-l.at<STALE_MS&&l.seen.indexOf(sha)>-1);}
+function noteRead(repo,path,sha){var k=repo+"/"+path,l=LAST[k];if(!l)l=LAST[k]={sha:null,at:0,seen:[]};
+  if(l.sha&&sha!==l.sha&&Date.now()-l.at>=STALE_MS)l.at=0;}
+function noteWrite(repo,path,oldSha,newSha){var k=repo+"/"+path,l=LAST[k]||{seen:[]};
+  if(oldSha&&l.seen.indexOf(oldSha)<0)l.seen.push(oldSha);if(l.sha&&l.seen.indexOf(l.sha)<0)l.seen.push(l.sha);
+  if(l.seen.length>30)l.seen=l.seen.slice(-30);
+  LAST[k]={sha:newSha,at:Date.now(),seen:l.seen};}
 async function update(repo,path,blank,fn,msg,token){
-  var i,f,d,err;
-  for(i=0;i<6;i++){
+  var i,f,d,err,res;
+  for(i=0;i<10;i++){
     f=await getFile(repo,path,token);
+    if(isStale(repo,path,f.sha)){await pause(700);continue;}
     d=f.data||JSON.parse(JSON.stringify(blank));
     if(fn(d)===false)return d;
-    try{await putFile(repo,path,te.encode(JSON.stringify(d,null,1)),f.sha,msg,token);return d;}
-    catch(e){err=e;if(e.status!==409&&e.status!==422)throw e;await new Promise(function(r){setTimeout(r,250+Math.random()*500)});}
+    try{res=await putFile(repo,path,te.encode(JSON.stringify(d,null,1)),f.sha,msg,token);
+      noteWrite(repo,path,f.sha,res&&res.content&&res.content.sha);return d;}
+    catch(e){err=e;if(e.status!==409&&e.status!==422)throw e;await pause(300+Math.random()*600);}
   }
-  throw err;
+  throw err||new Error("GitHub is slow to catch up. Try again in a moment.");
 }
 var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},lines:[],photos:[]};
 var BLANK_ADMIN={v:1,walk:null,years:{},requestUrl:""};
@@ -106,7 +118,9 @@ async function load(){
   var tok=S.me&&S.me.token,d,a;
   try{
     if(tok){
-      try{d=(await getFile(CFG.data,"data.json",tok)).data;}
+      try{var fd=await getFile(CFG.data,"data.json",tok);
+        if(isStale(CFG.data,"data.json",fd.sha)){setTimeout(load,4000);return;}
+        d=fd.data;}
       catch(e){if(e.status===401){signOut("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");return load();}throw e;}
     }else d=await rawJson(CFG.data,"data.json");
     a=realAdmin()?(await getFile(CFG.site,"admin.json",tok).catch(function(){return {data:null}})).data:null;
@@ -243,9 +257,9 @@ async function saveAdmin(fn,msg,el){
 document.querySelectorAll("[data-rsvp]").forEach(function(b){
   b.addEventListener("click",function(){
     if(!S.me||!walk())return;
-    var uid=S.me.uid,date=walk().date,st=b.dataset.rsvp;
+    var uid=S.me.uid,date=walk().date,st=b.dataset.rsvp,clear=b.getAttribute("aria-pressed")==="true";
     b.disabled=true;
-    saveData(function(d){var cur=d.rsvp[uid];if(cur&&cur.for===date&&cur.status===st)delete d.rsvp[uid];else d.rsvp[uid]={status:st,for:date,at:Date.now()};},
+    saveData(function(d){if(clear)delete d.rsvp[uid];else d.rsvp[uid]={status:st,for:date,at:Date.now()};},
       "Walk reply",$("#meet")).then(function(){b.disabled=false});
   });
 });
@@ -332,13 +346,14 @@ function renderYears(){
         !(isHost&&ahead)?h("button",{class:"btn",type:"button","aria-pressed":String(!!iWent),text:"I was there",onclick:function(){
           var btn=this;
           function tick(sig){btn.disabled=true;S.hintYear=iWent?null:y;
-            saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y),add=sig?i<0:i<0;
+            var want=!iWent;
+            saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y);
               if(sig)d.sigs[me.uid]=sig;
               if(!d.place[y]||typeof d.place[y]!=="object")d.place[y]={};
-              if(add){var L=wallLayout(d,y,me.uid);a.push(y);
+              if(want&&i<0){var L=wallLayout(d,y,me.uid);a.push(y);
                 d.place[y][me.uid]=autoPlace(L.taken,wallHeight(L.ids.length+1,0),me.uid+":"+y+":"+Date.now());}
-              else if(!sig){a.splice(i,1);delete d.place[y][me.uid];}
-              d.there[me.uid]=a.sort();},"I was there "+y,msg);}
+              else if(!want){while((i=a.indexOf(y))>-1)a.splice(i,1);delete d.place[y][me.uid];}
+              d.there[me.uid]=a.sort();},want?"I was there "+y:"Remove I was there "+y,msg);}
           if(!iWent&&!S.data.sigs[me.uid])openSign(tick);else tick(null);}}):null,
         isHost&&dt>0?null:h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
         file):null,
