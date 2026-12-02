@@ -1,4 +1,4 @@
-# Cheps Christmas Walk: Carn Ingli
+# Chepmas Walk: Carn Ingli
 
 A one-page homage to the annual walk up Carn Ingli: one timeline from the next walk down to 2015.
 
