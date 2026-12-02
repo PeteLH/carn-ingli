@@ -1,6 +1,9 @@
 {
  "v": 1,
- "walk": null,
+ "walk": {
+  "date": "2026-12-27",
+  "time": "11:00"
+ },
  "years": {},
  "requestUrl": ""
 }
