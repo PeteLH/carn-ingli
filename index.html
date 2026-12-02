@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carn Ingli Walk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: the page is the path. One footpath runs from the next walk at the top down to 2015 at the bottom, drawn as you scroll. Deep hillside green, gorse yellow for the trail, photos as prints, people's own words in handwriting. Single theme by choice. */
+:root{color-scheme:dark;--night:#15251B;--dusk:#27452F;--bone:#F1EADB;--muted:#A6B8A8;--line:#3B5644;--gorse:#F2C230;--heather:#C77DD8;--print:#F6F2E8;
+--display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--hand:"Caveat","Segoe Print","Bradley Hand",cursive;--body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"DM Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:#0D1811}
+body{margin:0;background:linear-gradient(180deg,var(--dusk) 0,var(--night) 900px,#0D1811 100%);color:var(--bone);font:400 17px/1.5 var(--body);padding-bottom:72px}
+h1,h2,h3{font-family:var(--display);font-weight:900;line-height:.9;margin:0;text-transform:uppercase}
+p{margin:0}
+.label{font:500 12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+button,input{font:inherit;color:inherit}
+.btn{appearance:none;border:1.5px solid var(--bone);background:transparent;color:var(--bone);padding:9px 14px;min-height:44px;border-radius:999px;font:600 15px/1.2 var(--body);cursor:pointer}
+.btn.solid{background:var(--gorse);border-color:var(--gorse);color:var(--night)}
+.btn.quiet{border-color:var(--line);color:var(--muted)}
+.btn[aria-pressed="true"]{background:var(--heather);border-color:var(--heather);color:var(--night)}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
+input[type=text],input[type=date],input[type=time]{width:100%;min-width:0;background:#0D1811;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;color:var(--bone)}
+form{display:flex;flex-direction:column;gap:12px}
+form label{display:flex;flex-direction:column;gap:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{min-width:0}
+.muted{color:var(--muted)}.small{font-size:14.5px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:relative;overflow:hidden;padding:36px 20px 8px}
+.top canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+.top>div{position:relative;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.top h1{font-size:clamp(64px,21vw,168px);letter-spacing:-.01em}
+.top h1 span{display:block;color:transparent;-webkit-text-stroke:2px var(--gorse)}
+.top .lede{font:700 clamp(24px,6.4vw,32px)/1.1 var(--hand);color:var(--bone);max-width:22ch}
+</style>
+<header class="top">
+  <canvas id="contours" aria-hidden="true"></canvas>
+  <div>
+    <p class="label">347 m · Trefdraeth · Sir Benfro</p>
+    <h1>Carn <span>Ingli</span></h1>
+    <p class="lede">Same hill. Same lot. Every year since 2015.</p>
+    <div class="row" id="acct"></div>
+    <p id="status" class="small muted" role="status">Loading the photos and plans…</p>
+  </div>
+</header>
+
+<style>
+#trail{position:relative;max-width:760px;margin:0 auto;padding:28px 20px 0 60px}
+#path{position:absolute;left:0;top:0;width:56px;overflow:visible;pointer-events:none}
+#path path{fill:none;stroke-linecap:round}
+#p-base{stroke:var(--line);stroke-width:2.5;stroke-dasharray:1 8}
+#p-prog{stroke:var(--gorse);stroke-width:3}
+#p-dot{fill:var(--gorse);stroke:var(--night);stroke-width:3}
+.node{position:relative;display:flex;flex-direction:column;gap:14px;padding-bottom:72px;scroll-margin-top:14px}
+.node::before{content:"";position:absolute;left:-42px;top:17px;width:16px;height:16px;border-radius:50%;background:var(--night);border:3px solid var(--gorse)}
+.count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.count b{font:900 clamp(120px,40vw,260px)/.78 var(--display);font-variant-numeric:tabular-nums;color:var(--gorse)}
+.count span{font:900 clamp(30px,8vw,48px)/.95 var(--display);text-transform:uppercase}
+.when{font:700 clamp(22px,5.6vw,30px)/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em}
+.who{display:flex;flex-direction:column;gap:4px}.who b{font-weight:600}
+</style>
+<main id="trail">
+  <svg id="path" aria-hidden="true"><path id="p-base"/><path id="p-prog"/><circle id="p-dot" r="6.5"/></svg>
+
+  <div id="walk-park" hidden>
+  <div id="walk" style="display:flex;flex-direction:column;gap:14px">
+    <div class="count" id="count"><span>Date to be decided</span></div>
+    <p class="when" id="when"></p>
+    <p id="meet" class="muted"></p>
+    <div class="row" id="rsvp" hidden>
+      <button class="btn" type="button" data-rsvp="in" aria-pressed="false">I'm in</button>
+      <button class="btn" type="button" data-rsvp="maybe" aria-pressed="false">Maybe</button>
+      <button class="btn" type="button" data-rsvp="out" aria-pressed="false">Can't make it</button>
+    </div>
+    <div class="who small" id="who"></div>
+    <div class="row"><button class="btn quiet" type="button" id="walk-edit" hidden>Set the date</button></div>
+    <form id="walk-form" hidden>
+      <div class="row">
+        <label style="flex:1 1 150px"><span class="label">Date</span><input type="date" id="walk-date" required></label>
+        <label style="flex:1 1 110px"><span class="label">Set off at</span><input type="time" id="walk-time"></label>
+      </div>
+      <div class="row"><button class="btn solid" type="submit">Save the date</button><button class="btn quiet" type="button" id="walk-cancel">Cancel</button></div>
+      <p class="small muted">Changing the date clears everyone's replies.</p>
+    </form>
+  </div>
+  </div>
+
+<style>
+.year h3{font-size:clamp(96px,33vw,240px);letter-spacing:-.01em;color:transparent;-webkit-text-stroke:2px var(--gorse);margin-left:-4px}
+.year.has h3{color:var(--gorse);-webkit-text-stroke:0}
+.year .ago{padding-top:16px}
+.year .title{font:700 clamp(30px,8.4vw,44px)/1 var(--hand);color:var(--bone);overflow-wrap:anywhere}
+.strip{display:flex;gap:14px;align-items:center;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px 0 -60px;padding:16px 20px 18px 60px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip button{flex:0 0 auto;scroll-snap-align:center;padding:7px 7px 26px;border:0;background:var(--print);border-radius:2px;cursor:zoom-in;box-shadow:0 10px 26px rgba(0,0,0,.5);transform:rotate(-1.4deg)}
+.strip button:nth-child(2n){transform:rotate(1.1deg)}
+.strip button:nth-child(3n){transform:rotate(-.5deg)}
+.strip img{display:block;height:min(66vw,400px);width:auto;max-width:74vw;object-fit:cover;background:#cfc8ba}
+.strip button.gone{width:200px;height:200px;display:grid;place-items:center;color:#6b6257;font:500 12px var(--mono);cursor:default}
+.blank{border:1.5px dashed var(--line);border-radius:10px;padding:20px 16px;color:var(--muted)}
+.lines{display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0}
+.lines li{display:flex;flex-direction:column;gap:0}
+.lines q{font:500 clamp(23px,6.2vw,28px)/1.12 var(--hand);overflow-wrap:anywhere;quotes:"“" "”"}
+.lines .by{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}
+.link{background:none;border:0;padding:6px 0;color:var(--heather);text-decoration:underline;cursor:pointer;font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+</style>
+  <div id="years"></div>
+
+<style>
+.roll{display:flex;flex-direction:column;gap:12px;list-style:none;margin:0;padding:0}
+.roll li{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) auto;gap:10px;align-items:center}
+.roll .nm{font-weight:600;overflow-wrap:anywhere}
+.stones{display:flex;flex-wrap:wrap;gap:3px}
+.stones i{width:17px;height:11px;border-radius:5px 7px 4px 6px;background:var(--muted)}
+.stones i:nth-child(3n){border-radius:6px 4px 6px 5px;width:14px}
+.roll li:first-child .stones i{background:var(--gorse)}
+.roll .n{font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+#base h2{font-size:clamp(52px,15vw,96px);padding-top:6px}
+</style>
+  <section class="node" id="base" data-chip="Roll" aria-labelledby="roll-h">
+    <p class="label" style="padding-top:16px">Trailhead · roll of honour</p>
+    <h2 id="roll-h">One stone per summit</h2>
+    <ol class="roll" id="roll"></ol>
+    <p id="roll-empty" class="blank">Nobody has claimed a summit yet. Tap "I was there" on a year to add a stone to your cairn.</p>
+    <p class="small muted" style="max-width:52ch">Carn Ingli, the rock of angels. Legend has it St Brynach climbed up here to talk with them. We mostly talk about lunch.</p>
+    <div class="row"><button class="btn quiet" type="button" id="up">Climb back to the top</button></div>
+    <p class="label" id="ver"></p>
+  </section>
+</main>
+
+<style>
+#chips{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:rgba(13,24,17,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid var(--line);scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+#chips button{flex:0 0 auto;min-width:48px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--muted);font:500 14px var(--mono);cursor:pointer}
+#chips button[aria-current="true"]{background:var(--gorse);border-color:var(--gorse);color:var(--night)}
+</style>
+<nav id="chips" aria-label="Jump to a year"></nav>
+
+<style>
+dialog{border:0;padding:0;background:#09110c;color:#f1eadb;width:100vw;max-width:100vw;height:100%;max-height:100%}
+dialog::backdrop{background:#09110c}
+.lb{display:flex;flex-direction:column;height:100%}
+.lb figure{flex:1 1 0;min-height:0;margin:0;display:grid;place-items:center;padding:8px}
+.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px 16px}
+.lb .cap{flex:1 1 100%}
+</style>
+<dialog id="lb" aria-label="Photo">
+  <div class="lb">
+    <figure><img id="lb-img" alt=""></figure>
+    <div class="bar">
+      <p class="cap label" id="lb-cap"></p>
+      <div class="row"><button class="btn" type="button" id="lb-prev">Previous</button><button class="btn" type="button" id="lb-next">Next</button></div>
+      <div class="row"><button class="btn quiet" type="button" id="lb-del" hidden>Delete photo</button><button class="btn" type="button" id="lb-close">Close</button></div>
+    </div>
+  </div>
+</dialog>
+
+<style>
+#dlg{background:var(--night);color:var(--bone);width:min(100vw,520px);max-width:100vw;height:auto;max-height:100%;border:1px solid var(--line);border-radius:14px;padding:0}
+#dlg::backdrop{background:rgba(5,10,7,.8)}
+#dlg .in{display:flex;flex-direction:column;gap:14px;padding:20px}
+#dlg h2{font-size:36px}
+#dlg h3{font-size:24px;padding-top:8px}
+#dlg ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+#dlg a{color:var(--gorse)}
+#dlg select{width:100%;min-height:44px;background:#0D1811;color:var(--bone);border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+#dlg input[type=password],#dlg input[type=url]{width:100%;min-width:0;background:#0D1811;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;color:var(--bone)}
+.linkbox{font:500 13px/1.4 var(--mono);background:#0D1811;border:1.5px dashed var(--gorse);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.people li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
+.err{color:#FFB4A2}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+</style>
+<dialog id="dlg" aria-labelledby="dlg-h"><div class="in" id="dlg-in"></div></dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

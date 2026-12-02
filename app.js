@@ -1,0 +1,649 @@
+(function(){
+"use strict";
+var CFG=window.CARN_CONFIG,FIRST=CFG.first;
+var $=function(s){return document.querySelector(s)};
+var calm=false;try{calm=matchMedia("(prefers-reduced-motion:reduce)").matches}catch(e){}
+function h(tag,props){
+  var e=document.createElement(tag),k,v,i,c;
+  for(k in (props||{})){v=props[k];if(v==null||v===false)continue;
+    if(k==="class")e.className=v;else if(k==="text")e.textContent=v;
+    else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k,v===true?"":v);}
+  var kids=[].concat.apply([],[].slice.call(arguments,2));
+  for(i=0;i<kids.length;i++){c=kids[i];if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}
+  return e;
+}
+
+/* ================= bytes and locks ================= */
+var te=new TextEncoder(),td=new TextDecoder();
+function b64(bytes){var s="",i;bytes=new Uint8Array(bytes);for(i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
+function unb64(s){var b=atob(String(s).replace(/\s/g,"")),a=new Uint8Array(b.length),i;for(i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function rand(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return a}
+function hex(bytes){return [].map.call(new Uint8Array(bytes),function(x){return ("0"+x.toString(16)).slice(-2)}).join("")}
+function code(n){return b64(rand(n)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+var PW_ITER=600000,CODE_ITER=2000;
+async function keyFrom(secret,salt,iter){
+  var km=await crypto.subtle.importKey("raw",te.encode(secret),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:iter,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function seal(secret,obj,iter){
+  var salt=rand(16),iv=rand(12),k=await keyFrom(secret,salt,iter);
+  var ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,te.encode(JSON.stringify(obj)));
+  return {salt:b64(salt),iv:b64(iv),ct:b64(ct),iter:iter};
+}
+async function unseal(secret,box){
+  var k=await keyFrom(secret,unb64(box.salt),box.iter);
+  var pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},k,unb64(box.ct));
+  return JSON.parse(td.decode(pt));
+}
+async function inviteId(c){return hex(await crypto.subtle.digest("SHA-256",te.encode("carn-ingli-invite:"+c))).slice(0,24)}
+
+/* ================= GitHub as the filing cabinet ================= */
+function repoPath(repo){return "/repos/"+CFG.owner+"/"+repo}
+function rawUrl(repo,path,branch){return CFG.raw+"/"+CFG.owner+"/"+repo+"/"+(branch||"main")+"/"+path}
+async function api(method,path,body,token){
+  var hd={Accept:"application/vnd.github+json"};
+  if(token)hd.Authorization="Bearer "+token;
+  if(body)hd["Content-Type"]="application/json";
+  var r=await fetch(CFG.api+path,{method:method,headers:hd,body:body?JSON.stringify(body):undefined,cache:"no-store"});
+  if(!r.ok){var e=new Error("GitHub said "+r.status);e.status=r.status;throw e;}
+  return r.status===204?null:r.json();
+}
+async function rawJson(repo,path,branch){
+  var r=await fetch(rawUrl(repo,path,branch)+"?t="+Date.now(),{cache:"no-store"});
+  if(r.status===404)return null;
+  if(!r.ok){var e=new Error("read "+r.status);e.status=r.status;throw e;}
+  return r.json();
+}
+async function getFile(repo,path,token){
+  try{var j=await api("GET",repoPath(repo)+"/contents/"+path+"?ref=main",null,token);
+    return {sha:j.sha,data:JSON.parse(td.decode(unb64(j.content)))};}
+  catch(e){if(e.status===404)return {sha:null,data:null};throw e;}
+}
+function putFile(repo,path,bytes,sha,msg,token){
+  var body={message:msg,content:b64(bytes),branch:"main"};if(sha)body.sha=sha;
+  return api("PUT",repoPath(repo)+"/contents/"+path,body,token);
+}
+/* read, change, save; if someone else saved first, read again and redo the change */
+async function update(repo,path,blank,fn,msg,token){
+  var i,f,d,err;
+  for(i=0;i<6;i++){
+    f=await getFile(repo,path,token);
+    d=f.data||JSON.parse(JSON.stringify(blank));
+    if(fn(d)===false)return d;
+    try{await putFile(repo,path,te.encode(JSON.stringify(d,null,1)),f.sha,msg,token);return d;}
+    catch(e){err=e;if(e.status!==409&&e.status!==422)throw e;await new Promise(function(r){setTimeout(r,250+Math.random()*500)});}
+  }
+  throw err;
+}
+var BLANK_DATA={v:1,users:{},rsvp:{},there:{},lines:[],photos:[]};
+var BLANK_ADMIN={v:1,walk:null,years:{},requestUrl:""};
+function tidyData(d){d=d||{};["users","rsvp","there"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
+  ["lines","photos"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
+function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";return a;}
+
+/* ================= state ================= */
+var S={me:null,data:tidyData(null),admin:tidyAdmin(null),local:{},yearsDirty:false,loaded:false};
+try{var saved=JSON.parse(localStorage.getItem("carn-me")||"null");if(saved&&saved.token&&saved.uid)S.me=saved;}catch(e){}
+function remember(){try{if(S.me)localStorage.setItem("carn-me",JSON.stringify(S.me));else localStorage.removeItem("carn-me");}catch(e){}}
+function isAdmin(){return !!(S.me&&S.me.level==="admin")}
+function nameOf(id){var u=S.data.users[id];return (u&&u.name)||"A walker"}
+function say(el,e){
+  var m="That didn't save. Check your signal and try again.";
+  if(e&&e.status===401)m="Your sign-in key has expired or been cancelled. Ask an admin for a new link.";
+  else if(e&&(e.status===403||e.status===404))m="Your level doesn't allow that.";
+  else if(e&&e.message&&!e.status)m=e.message;
+  if(el)el.textContent=m;
+}
+
+async function load(){
+  var tok=S.me&&S.me.token,d,a;
+  try{
+    if(tok){
+      try{d=(await getFile(CFG.data,"data.json",tok)).data;}
+      catch(e){if(e.status===401){signOut("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");return load();}throw e;}
+    }else d=await rawJson(CFG.data,"data.json");
+    a=isAdmin()?(await getFile(CFG.site,"admin.json",tok).catch(function(){return {data:null}})).data:null;
+    if(!a)a=await rawJson(CFG.site,"admin.json");
+    S.data=tidyData(d);S.admin=tidyAdmin(a);S.loaded=true;
+    if(S.me&&S.data.users[S.me.uid]&&S.data.users[S.me.uid].removed){signOut("You've been removed from the walk's list.");}
+    $("#status").textContent=S.notice||"";$("#status").hidden=!S.notice;
+  }catch(e){
+    $("#status").hidden=false;$("#status").textContent=S.loaded?"Couldn't refresh just now. What you see may be out of date.":"Couldn't load the photos and plans. Check your signal and reload.";
+  }
+  renderAll();
+}
+function signOut(msg){S.me=null;remember();renderAcct();S.notice=msg||"";$("#status").hidden=!msg;$("#status").textContent=msg||"";}
+
+/* ================= summit contours ================= */
+function drawContours(){
+  var c=$("#contours"),r=c.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
+  if(!r.width)return;
+  c.width=r.width*d;c.height=r.height*d;
+  var x=c.getContext("2d");x.scale(d,d);
+  var cx=r.width*0.8,cy=r.height*0.42,max=Math.max(r.width,r.height),i=0,R,t,a,rr,px,py;
+  x.strokeStyle="#C77DD8";
+  for(R=9;R<max;R+=11+i*0.9,i++){
+    x.beginPath();
+    for(t=0;t<=128;t++){a=t/128*Math.PI*2;
+      rr=R*(1+0.17*Math.sin(2*a+0.9)+0.09*Math.sin(3*a+R*0.011)+0.05*Math.sin(5*a+2.2+R*0.02));
+      px=cx+Math.cos(a)*rr*1.45+R*0.12;py=cy+Math.sin(a)*rr*0.92+R*0.06;
+      if(t)x.lineTo(px,py);else x.moveTo(px,py);}
+    x.closePath();x.globalAlpha=(i%5===4?0.6:0.3)*Math.max(0.15,1-R/max);x.lineWidth=i%5===4?1.4:0.9;x.stroke();
+  }
+}
+
+/* ================= the path ================= */
+var T=$("#trail"),svg=$("#path"),pBase=$("#p-base"),pProg=$("#p-prog"),pDot=$("#p-dot"),total=0,CX=26;
+function nodes(){return [].slice.call(T.querySelectorAll(".node"))}
+function layoutTrail(){
+  var H=T.offsetHeight,ys=nodes().map(function(n){return n.offsetTop+25}),d="M"+CX+",0",prev=0,s=1;
+  ys.push(H);
+  ys.forEach(function(y){
+    var gap=y-prev,n=Math.max(1,Math.round(gap/190)),step=gap/n,j,a,b,amp=Math.min(15,step/5);
+    for(j=0;j<n;j++){a=prev+step*j;b=a+step;
+      d+=" C"+(CX+s*amp)+","+(a+step/3)+" "+(CX+s*amp)+","+(b-step/3)+" "+CX+","+b;s=-s;}
+    prev=y;
+  });
+  svg.setAttribute("height",H);svg.setAttribute("width",56);svg.setAttribute("viewBox","0 0 56 "+H);
+  pBase.setAttribute("d",d);pProg.setAttribute("d",d);
+  total=pProg.getTotalLength();pProg.style.strokeDasharray=total+" "+total;
+  onScroll();
+}
+var chipNow="",chipSig="";
+function onScroll(){
+  if(!total)return;
+  var top=T.getBoundingClientRect().top,H=T.offsetHeight,y=Math.max(0,Math.min(H,window.innerHeight*0.45-top));
+  var lo=0,hi=total,i,m;for(i=0;i<18;i++){m=(lo+hi)/2;if(pProg.getPointAtLength(m).y<y)lo=m;else hi=m;}
+  var p=pProg.getPointAtLength(lo);
+  pProg.style.strokeDashoffset=total-lo;pDot.setAttribute("cx",p.x);pDot.setAttribute("cy",p.y);
+  var cur=null;nodes().forEach(function(n){if(n.offsetTop-40<=y)cur=n});
+  var first=nodes()[0],id=cur?cur.id:(first?first.id:"");
+  if(id!==chipNow){chipNow=id;markChip();}
+}
+var tick=false;
+window.addEventListener("scroll",function(){if(tick)return;tick=true;requestAnimationFrame(function(){tick=false;onScroll()})},{passive:true});
+var rz;window.addEventListener("resize",function(){clearTimeout(rz);rz=setTimeout(function(){drawContours();layoutTrail()},120)});
+try{new ResizeObserver(function(){clearTimeout(rz);rz=setTimeout(layoutTrail,60)}).observe(T)}catch(e){}
+try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutTrail)}catch(e){}
+function go(id){var el=document.getElementById(id);if(el)el.scrollIntoView({behavior:calm?"auto":"smooth",block:"start"})}
+function renderChips(){
+  var ns=nodes(),sig=ns.map(function(n){return n.id+n.dataset.chip}).join();
+  if(sig===chipSig)return;chipSig=sig;
+  var nav=$("#chips");
+  nav.replaceChildren.apply(nav,ns.map(function(n){
+    return h("button",{type:"button","data-to":n.id,text:n.dataset.chip,"aria-label":n.dataset.long||n.dataset.chip,onclick:function(){go(n.id)}});
+  }));
+  markChip();
+}
+function markChip(){
+  var nav=$("#chips");
+  [].forEach.call(nav.children,function(b){
+    var on=b.dataset.to===chipNow;
+    if(on)b.setAttribute("aria-current","true");else b.removeAttribute("aria-current");
+    if(on)nav.scrollTo({left:b.offsetLeft-nav.clientWidth/2+b.offsetWidth/2,behavior:calm?"auto":"smooth"});
+  });
+}
+$("#up").addEventListener("click",function(){window.scrollTo({top:0,behavior:calm?"auto":"smooth"})});
+
+/* ================= next walk ================= */
+function parseDay(s){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?new Date(+m[1],+m[2]-1,+m[3]):null}
+function today(){var t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())}
+function walk(){return S.admin.walk}
+function daysTo(){var d=walk()&&parseDay(walk().date);return d?Math.round((d-today())/864e5):null}
+function hostYear(){
+  var now=new Date().getFullYear(),d=walk()&&parseDay(walk().date);
+  return d&&daysTo()>=0?d.getFullYear():now;
+}
+function renderWalk(){
+  var w=walk(),d=w&&parseDay(w.date),count=$("#count"),who=$("#who");
+  if(d&&d.getFullYear()<hostYear())d=null;
+  count.replaceChildren();who.replaceChildren();
+  $("#walk-edit").hidden=!isAdmin();
+  if(!d){
+    count.append(h("span",{text:"Date to be decided"}));
+    $("#when").textContent="";$("#meet").textContent="We meet at the Llwyngwair Arms, as always.";
+    $("#rsvp").hidden=true;$("#walk-edit").textContent="Set the date";return;
+  }
+  var days=daysTo();
+  if(days>1)count.append(h("b",{text:days}),h("span",{text:"days to go"}));
+  else if(days===1)count.append(h("b",{text:"1"}),h("span",{text:"day to go"}));
+  else if(days===0)count.append(h("span",{text:"Today. Boots on."}));
+  else count.append(h("span",{text:"Done for this year"}));
+  var when=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  if(w.time&&/^\d\d:\d\d$/.test(w.time))when+=", "+w.time;
+  $("#when").textContent=when;
+  $("#meet").textContent=days<0?"":"Meet at the Llwyngwair Arms.";
+  $("#walk-edit").textContent=days<0?"Set the next date":"Change the date";
+  var mine=S.me&&S.data.rsvp[S.me.uid]&&S.data.rsvp[S.me.uid].for===w.date?S.data.rsvp[S.me.uid].status:null;
+  $("#rsvp").hidden=!(S.me&&days>=0);
+  document.querySelectorAll("[data-rsvp]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.rsvp===mine))});
+  if(days<0)return;
+  var g={in:[],maybe:[],out:[]},k,r;
+  for(k in S.data.rsvp){r=S.data.rsvp[k];if(r&&r.for===w.date&&g[r.status])g[r.status].push(nameOf(k));}
+  [["in","In"],["maybe","Maybe"],["out","Can't make it"]].forEach(function(p){
+    if(g[p[0]].length)who.append(h("p",{},h("b",{text:p[1]+" ("+g[p[0]].length+"): "}),g[p[0]].sort().join(", ")));
+  });
+}
+async function saveData(fn,msg,el){
+  if(!S.me)return;
+  try{S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){tidyData(d);return fn(d)},msg,S.me.token));}
+  catch(e){say(el,e);if(e.status===401)signOut();}
+  renderAll();
+}
+async function saveAdmin(fn,msg,el){
+  if(!isAdmin())return false;
+  try{S.admin=tidyAdmin(await update(CFG.site,"admin.json",BLANK_ADMIN,function(a){tidyAdmin(a);return fn(a)},msg,S.me.token));renderAll();return true;}
+  catch(e){say(el,e);renderAll();return false;}
+}
+document.querySelectorAll("[data-rsvp]").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(!S.me||!walk())return;
+    var uid=S.me.uid,date=walk().date,st=b.dataset.rsvp;
+    b.disabled=true;
+    saveData(function(d){var cur=d.rsvp[uid];if(cur&&cur.for===date&&cur.status===st)delete d.rsvp[uid];else d.rsvp[uid]={status:st,for:date,at:Date.now()};},
+      "Walk reply",$("#meet")).then(function(){b.disabled=false});
+  });
+});
+$("#walk-edit").addEventListener("click",function(){
+  var w=walk()||{};$("#walk-date").value=w.date||"";$("#walk-time").value=w.time||"";
+  $("#walk-form").hidden=false;$("#walk-date").focus();
+});
+function closeWalkForm(){$("#walk-form").hidden=true;if(document.activeElement)document.activeElement.blur();S.yearsDirty=false;renderYears();}
+$("#walk-cancel").addEventListener("click",closeWalkForm);
+$("#walk-form").addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var v=$("#walk-date").value,t=$("#walk-time").value||"";if(!parseDay(v))return;
+  saveAdmin(function(a){a.walk={date:v,time:t}},"Set the walk date",$("#meet")).then(function(ok){if(ok)closeWalkForm()});
+});
+
+/* ================= the years ================= */
+function photosOf(y){return S.data.photos.filter(function(p){return p.year===y}).sort(function(a,b){return (a.at||0)-(b.at||0)})}
+function linesOf(y){return S.data.lines.filter(function(l){return l.year===y}).sort(function(a,b){return (a.at||0)-(b.at||0)})}
+function wentOf(y){var a=[],k;for(k in S.data.there)if(Array.isArray(S.data.there[k])&&S.data.there[k].indexOf(y)>-1)a.push(k);return a}
+function yearList(){
+  var now=new Date().getFullYear(),set={},y,k;
+  for(y=FIRST;y<=now;y++)set[y]=1;
+  S.data.photos.forEach(function(p){if(p.year)set[p.year]=1});
+  S.data.lines.forEach(function(l){if(l.year)set[l.year]=1});
+  for(k in S.data.there)(S.data.there[k]||[]).forEach(function(v){set[v]=1});
+  set[hostYear()]=1;
+  return Object.keys(set).map(Number).filter(function(v){return v>1900&&v<2200}).sort(function(a,b){return b-a});
+}
+function photoSrc(p){return S.local[p.id]||rawUrl(CFG.data,p.file)}
+function renderYears(){
+  var box=$("#years"),ae=document.activeElement;
+  if(box.contains(ae)&&ae.tagName==="INPUT"&&ae.type!=="file"){S.yearsDirty=true;return;}
+  var keep={};box.querySelectorAll(".strip").forEach(function(s){keep[s.dataset.y]=s.scrollLeft});
+  var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),dt=daysTo(),ahead=dt===null||dt>=0||(parseDay(walk().date).getFullYear()<host);
+  var me=S.me,adm=isAdmin();
+  box.replaceChildren.apply(box,yearList().map(function(y){
+    var ph=photosOf(y),ln=linesOf(y),went=wentOf(y),title=(S.admin.years[y]&&S.admin.years[y].note)||"",msg=h("p",{class:"small muted",role:"status"});
+    var iWent=me&&went.indexOf(me.uid)>-1,ago=now-y;
+    var isHost=y===host,tag=isHost&&ahead?"Next walk":y===FIRST?"Where it started":ago===0?"This year":ago===1?"Last year":ago>1?ago+" years ago":"";
+    var strip=ph.length?h("div",{class:"strip","data-y":y,tabindex:"0",role:"group","aria-label":"Photos from "+y,
+        onkeydown:function(e){if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();this.scrollBy({left:(e.key==="ArrowRight"?1:-1)*this.clientWidth*0.8,behavior:calm?"auto":"smooth"});}}},
+      ph.map(function(p,i){
+        var b=h("button",{type:"button","aria-label":"Open photo "+(i+1)+" of "+ph.length+" from "+y,onclick:function(){if(!b.classList.contains("gone"))openLb(y,i)}});
+        var im=h("img",{src:photoSrc(p),alt:"Carn Ingli walk, "+y,loading:"lazy"});
+        im.addEventListener("error",function(){b.classList.add("gone");b.replaceChildren("Photo unavailable")});
+        b.append(im);return b;
+      })):isHost&&ahead?null:h("p",{class:"blank",text:"No photos from "+y+" yet."+(me?" Somebody must have one on their phone.":"")});
+    var file=h("input",{type:"file",accept:"image/*",multiple:true,hidden:true,id:"file-"+y,"aria-label":"Add photos to "+y,
+      onchange:function(){upload(y,this.files,msg);this.value="";}});
+    var slot=h("div",{});
+    function ask(id,label,value,max,save){
+      var inp=h("input",{type:"text",id:id,maxlength:String(max),"aria-label":label,placeholder:label});inp.value=value;
+      var sb=h("button",{class:"btn solid",type:"submit",text:"Save"});
+      slot.replaceChildren(h("form",{onsubmit:function(e){e.preventDefault();var v=inp.value.trim();sb.disabled=true;S.yearsDirty=false;inp.blur();save(v);}},
+        inp,h("div",{class:"row"},sb,
+          h("button",{class:"btn quiet",type:"button",text:"Cancel",onclick:function(){S.yearsDirty=false;inp.blur();renderYears()}}))));
+      inp.focus();
+    }
+    return h("article",{class:"node year"+(ph.length?" has":""),id:"y"+y,"data-chip":isHost&&ahead?"Next":"’"+String(y).slice(2),"data-long":String(y)},
+      h("p",{class:"label ago",text:tag}),
+      h("h3",{text:y}),
+      isHost?walkEl:null,
+      title?h("p",{class:"title",text:title}):null,
+      strip,
+      ph.length>1?h("div",{class:"row"},
+        h("button",{class:"btn quiet",type:"button",text:"Previous",onclick:function(){strip.scrollBy({left:-strip.clientWidth*0.8,behavior:calm?"auto":"smooth"})}}),
+        h("button",{class:"btn quiet",type:"button",text:"Next",onclick:function(){strip.scrollBy({left:strip.clientWidth*0.8,behavior:calm?"auto":"smooth"})}}),
+        h("span",{class:"label",text:ph.length+" photos"})):null,
+      ln.length?h("ul",{class:"lines"},ln.map(function(l){
+        var del=null,armed=false;
+        if(me&&(adm||l.by===me.uid))del=h("button",{class:"link",type:"button",text:"Delete",onclick:function(){
+          if(!armed){armed=true;this.textContent="Delete for everyone?";return;}
+          saveData(function(d){d.lines=d.lines.filter(function(x){return x.id!==l.id})},"Delete a line",msg);}});
+        return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
+      })):null,
+      went.length?h("p",{class:"small muted",text:"Up top: "+went.map(nameOf).sort().join(", ")}):null,
+      slot,
+      me?h("div",{class:"row"},
+        !(isHost&&ahead)?h("button",{class:"btn",type:"button","aria-pressed":String(!!iWent),text:"I was there",onclick:function(){
+          this.disabled=true;
+          saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y);if(i>-1)a.splice(i,1);else a.push(y);d.there[me.uid]=a.sort();},"I was there "+y,msg);}}):null,
+        h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
+        h("button",{class:"btn",type:"button",text:"Add a line",onclick:function(){ask("line-"+y,"Something said at the top","",200,function(v){
+          if(!v){renderYears();return;}
+          saveData(function(d){d.lines.push({id:hex(rand(6)),year:y,text:v,by:me.uid,at:Date.now()})},"Add a line to "+y,msg);})}}),
+        adm?h("button",{class:"btn quiet",type:"button",text:title?"Rename":"Name this year",onclick:function(){ask("title-"+y,"What "+y+" is remembered for",title,70,function(v){
+          saveAdmin(function(a){a.years[y]={note:v}},"Name "+y,msg);})}}):null,
+        file):null,
+      msg);
+  }));
+  box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y]});
+  renderChips();layoutTrail();
+}
+$("#years").addEventListener("focusout",function(){setTimeout(function(){if(S.yearsDirty){S.yearsDirty=false;renderYears();}},0)});
+
+function shrink(file){
+  var MAX=1600;
+  return createImageBitmap(file).then(function(bm){
+    var s=Math.min(1,MAX/Math.max(bm.width,bm.height)),c=document.createElement("canvas");
+    c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);
+    c.getContext("2d").drawImage(bm,0,0,c.width,c.height);
+    return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error("encode"))},"image/jpeg",0.82)});
+  });
+}
+async function upload(y,files,msg){
+  var list=[].slice.call(files||[]);if(!list.length||!S.me)return;
+  var me=S.me,added=[],bad=0,i,blob,id,path;
+  for(i=0;i<list.length;i++){
+    msg.textContent="Uploading "+(i+1)+" of "+list.length+"…";
+    try{blob=await shrink(list[i]);}catch(e){bad++;continue;}
+    id=hex(rand(6));path="photos/"+y+"/"+id+".jpg";
+    try{await putFile(CFG.data,path,await blob.arrayBuffer(),null,"Photo for "+y,me.token);}
+    catch(e){say(msg,e);break;}
+    S.local[id]=URL.createObjectURL(blob);
+    added.push({id:id,year:y,file:path,by:me.uid,at:Date.now()+i});
+  }
+  if(added.length)await saveData(function(d){added.forEach(function(p){d.photos.push(p)})},"Add "+added.length+" photo(s) to "+y,msg);
+  if(bad)msg.textContent=added.length+" added, "+bad+" couldn't be read. Try JPEG or PNG for those.";
+  else if(i>=list.length)msg.textContent="";
+}
+
+/* ================= photo viewer ================= */
+var LB={y:0,i:0,armed:false};
+function showLb(){
+  var ph=photosOf(LB.y);if(!ph.length){$("#lb").close();return;}
+  LB.i=(LB.i+ph.length)%ph.length;var p=ph[LB.i];
+  $("#lb-img").src=photoSrc(p);$("#lb-img").alt="Carn Ingli walk, "+LB.y;
+  $("#lb-cap").textContent=LB.y+" · "+(LB.i+1)+" of "+ph.length+(p.by?" · added by "+nameOf(p.by):"");
+  $("#lb-prev").disabled=$("#lb-next").disabled=ph.length<2;
+  LB.armed=false;$("#lb-del").textContent="Delete photo";
+  $("#lb-del").hidden=!(S.me&&(isAdmin()||p.by===S.me.uid));
+}
+function openLb(y,i){LB.y=y;LB.i=i;showLb();$("#lb").showModal();}
+$("#lb-prev").addEventListener("click",function(){LB.i--;showLb()});
+$("#lb-next").addEventListener("click",function(){LB.i++;showLb()});
+$("#lb-close").addEventListener("click",function(){$("#lb").close()});
+$("#lb").addEventListener("keydown",function(e){if(e.key==="ArrowLeft"){LB.i--;showLb()}if(e.key==="ArrowRight"){LB.i++;showLb()}});
+$("#lb-del").addEventListener("click",async function(){
+  var b=this;if(!LB.armed){LB.armed=true;b.textContent="Delete for everyone?";return;}
+  var p=photosOf(LB.y)[LB.i];if(!p||!S.me)return;
+  b.disabled=true;
+  await saveData(function(d){d.photos=d.photos.filter(function(x){return x.id!==p.id})},"Delete a photo",$("#lb-cap"));
+  try{var meta=await api("GET",repoPath(CFG.data)+"/contents/"+p.file+"?ref=main",null,S.me.token);
+    await api("DELETE",repoPath(CFG.data)+"/contents/"+p.file,{message:"Delete a photo",sha:meta.sha,branch:"main"},S.me.token);}catch(e){}
+  b.disabled=false;if($("#lb").open)showLb();
+});
+
+/* ================= roll of honour ================= */
+function renderRoll(){
+  var rows=[],k,n;for(k in S.data.there){n=(S.data.there[k]||[]).length;if(n)rows.push({id:k,n:n,name:nameOf(k)});}
+  rows.sort(function(a,b){return b.n-a.n||a.name.localeCompare(b.name)});
+  $("#roll-empty").hidden=!!rows.length;
+  $("#roll").replaceChildren.apply($("#roll"),rows.map(function(r){
+    var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
+    return h("li",{},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n",text:r.n+(r.n===1?" summit":" summits")}));
+  }));
+}
+
+/* ================= forms in a dialog ================= */
+var dlg=$("#dlg"),dlgIn=$("#dlg-in");
+function modal(title){
+  var kids=[].slice.call(arguments,1);
+  dlgIn.replaceChildren.apply(dlgIn,[h("h2",{id:"dlg-h",text:title})].concat(kids,
+    [h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",text:"Close",onclick:function(){dlg.close()}}))]));
+  if(!dlg.open)dlg.showModal();
+}
+function field(label,id,type,attrs){
+  var inp=h("input",Object.assign({type:type||"text",id:id},attrs||{}));
+  return {el:h("label",{},h("span",{class:"label",text:label}),inp),inp:inp};
+}
+function busy(btn,on,text){btn.disabled=on;if(text)btn.textContent=text;}
+
+function renderAcct(){
+  var a=$("#acct");
+  if(S.me){
+    a.replaceChildren(h("span",{class:"label",text:"Signed in as "+S.me.name}),
+      isAdmin()?h("button",{class:"btn",type:"button",id:"open-admin",text:"Admin",onclick:openAdmin}):null,
+      h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}}));
+  }else{
+    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
+      S.admin.requestUrl?h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}):null);
+  }
+}
+
+/* ---- sign in ---- */
+function findUser(name){
+  var want=name.trim().toLowerCase(),k,u;
+  for(k in S.data.users){u=S.data.users[k];if(u&&!u.removed&&String(u.name).trim().toLowerCase()===want)return k;}
+  return null;
+}
+function openSignIn(){
+  var n=field("Your name","si-name","text",{autocomplete:"username",required:true}),
+      p=field("Password","si-pass","password",{autocomplete:"current-password",required:true}),
+      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Sign in"});
+  modal("Sign in",h("form",{onsubmit:async function(e){
+    e.preventDefault();msg.textContent="";busy(go,true,"Checking…");
+    try{
+      var uid=findUser(n.inp.value);
+      var box=uid&&await rawJson(CFG.data,"users/"+uid+".json");
+      if(!box)throw new Error("That name and password don't match.");
+      var sec;try{sec=await unseal(p.inp.value,box);}catch(x){throw new Error("That name and password don't match.");}
+      try{await api("GET",repoPath(CFG.data)+"/contents/data.json?ref=main",null,sec.token);}
+      catch(x){if(x.status===401)throw new Error("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");throw x;}
+      S.me={uid:uid,name:S.data.users[uid].name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:sec.token};
+      S.notice="";remember();dlg.close();await load();
+    }catch(x){say(msg,x);busy(go,false,"Sign in");}
+  }},n.el,p.el,msg,h("div",{class:"row"},go)),
+  h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}));
+}
+
+/* ---- make an account from a key ---- */
+async function makeAccount(token,level,name,password,adoptUid){
+  var uid=adoptUid||hex(rand(5));
+  var box=await seal(password,{token:token},PW_ITER);
+  var old=await getFile(CFG.data,"users/"+uid+".json",token).catch(function(){return {sha:null}});
+  await putFile(CFG.data,"users/"+uid+".json",te.encode(JSON.stringify(box)),old.sha,"Sign-in for "+name,token);
+  S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){tidyData(d);
+    d.users[uid]={name:name,level:level,since:(d.users[uid]&&d.users[uid].since)||Date.now()};},"Add "+name,token));
+  S.me={uid:uid,name:name,level:level,token:token};S.notice="";remember();
+}
+function accountFields(prefix){
+  var n=field("Your name, as the others know you",prefix+"-name","text",{autocomplete:"username",required:true,maxlength:"30"}),
+      p=field("Choose a password (10 characters or more)",prefix+"-pass","password",{autocomplete:"new-password",required:true,minlength:"10"}),
+      p2=field("Password again",prefix+"-pass2","password",{autocomplete:"new-password",required:true});
+  function check(){
+    var name=n.inp.value.trim();
+    if(name.length<2)throw new Error("Enter your name.");
+    if(p.inp.value.length<10)throw new Error("Use a password of 10 characters or more.");
+    if(p.inp.value!==p2.inp.value)throw new Error("The two passwords don't match.");
+    return {name:name,password:p.inp.value};
+  }
+  return {els:[n.el,p.el,p2.el],check:check};
+}
+
+/* ---- one-time link ---- */
+async function openJoin(c){
+  modal("Joining the walk",h("p",{class:"muted",text:"Checking your link…"}));
+  var id=await inviteId(c),box=null,sec=null;
+  try{box=await rawJson(CFG.data,"invite.json","invite-"+id);if(box)sec=await unseal(c,box);}catch(e){sec=null;}
+  if(!sec||!sec.token){
+    modal("This link is spent",h("p",{text:"It has already been used, or it isn't a valid link. Each link works once."}),
+      h("p",{class:"muted",text:"If you've already set your name and password, use Sign in. Otherwise ask an admin for a new link."}),
+      h("div",{class:"row"},h("button",{class:"btn solid",type:"button",text:"Sign in",onclick:openSignIn})));
+    return;
+  }
+  var f=accountFields("jn"),msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Join"});
+  modal("Joining the walk",h("p",{text:"Set your name and a password. After this the link stops working, and you sign in with these on any phone or computer."}),
+    h("form",{onsubmit:async function(e){
+      e.preventDefault();msg.textContent="";
+      try{
+        var v=f.check();busy(go,true,"Setting you up…");
+        S.data=tidyData((await getFile(CFG.data,"data.json",sec.token)).data);
+        var clash=findUser(v.name),adopt=null;
+        if(clash){
+          var u=S.data.users[clash];
+          if(u.reset)adopt=clash;
+          else{
+            /* same person renewing their key: their old password proves it */
+            var oldBox=await rawJson(CFG.data,"users/"+clash+".json");
+            try{if(oldBox)await unseal(v.password,oldBox);adopt=clash;}catch(x){throw new Error("Someone is already using that name. Pick another, or use your existing password to renew.");}
+          }
+        }
+        await makeAccount(sec.token,sec.level==="admin"?"admin":"walker",v.name,v.password,adopt);
+        try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/invite-"+id,null,sec.token);}catch(x){}
+        history.replaceState(null,"",location.pathname);
+        dlg.close();await load();
+      }catch(x){say(msg,x);busy(go,false,"Join");}
+    }},f.els,msg,h("div",{class:"row"},go)));
+}
+
+/* ---- first admin ---- */
+function openSetup(){
+  var hasAdmin=Object.keys(S.data.users).some(function(k){return S.data.users[k].level==="admin"&&!S.data.users[k].removed});
+  if(hasAdmin){modal("Already set up",h("p",{text:"This site already has an admin. Sign in, or ask them for a link."}));return;}
+  var k=field("Your admin key from GitHub","su-key","password",{autocomplete:"off",required:true}),f=accountFields("su"),
+      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Set up"});
+  modal("First-time setup",h("p",{text:"This makes you the first admin. Paste the key you created for yourself, then set your name and password."}),
+    h("form",{onsubmit:async function(e){
+      e.preventDefault();msg.textContent="";
+      try{var v=f.check(),tok=k.inp.value.trim();busy(go,true,"Setting up…");
+        await makeAccount(tok,"admin",v.name,v.password,null);
+        await update(CFG.site,"admin.json",BLANK_ADMIN,function(a){tidyAdmin(a)},"Set up admin file",tok);
+        history.replaceState(null,"",location.pathname);dlg.close();await load();
+      }catch(x){if(x.status===401)x=new Error("GitHub didn't accept that key. Check you copied all of it.");
+        else if(x.status===403||x.status===404)x=new Error("That key can't write to both repos. An admin key needs Contents: Read and write on carn-ingli and carn-ingli-data.");
+        say(msg,x);busy(go,false,"Set up");}
+    }},k.el,f.els,msg,h("div",{class:"row"},go)));
+}
+
+/* ---- ask to join ---- */
+function openRequest(){
+  var n=field("Your name","rq-name","text",{required:true,maxlength:"60"}),
+      c=field("How to reach you (email or phone)","rq-contact","text",{required:true,maxlength:"120"}),
+      t=field("Anything to add","rq-note","text",{maxlength:"300"}),
+      hp=h("input",{type:"text",id:"rq-website",class:"hp",tabindex:"-1",autocomplete:"off","aria-hidden":"true"}),
+      msg=h("p",{class:"small",role:"status"}),go=h("button",{class:"btn solid",type:"submit",text:"Send request"});
+  modal("Ask to join",h("p",{text:"Send your name and how to reach you. If you're one of us, you'll get a personal link."}),
+    h("form",{onsubmit:async function(e){
+      e.preventDefault();busy(go,true,"Sending…");
+      try{await fetch(S.admin.requestUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},
+          body:JSON.stringify({name:n.inp.value.trim(),contact:c.inp.value.trim(),note:t.inp.value.trim(),website:hp.value})});
+        modal("Request sent",h("p",{text:"Thanks. Your details have gone to the admin, not onto this site."}));
+      }catch(x){msg.textContent="That didn't send. Check your signal and try again.";busy(go,false,"Send request");}
+    }},n.el,c.el,t.el,hp,msg,h("div",{class:"row"},go)));
+}
+
+/* ---- admin panel ---- */
+var KEY_URL="https://github.com/settings/personal-access-tokens/new";
+async function openAdmin(){
+  if(!isAdmin())return;
+  var tok=S.me.token,site=location.origin+location.pathname;
+  /* invite */
+  var lab=field("Who is it for (a label, so you can tell links apart)","ad-for","text",{maxlength:"40"}),
+      key=field("Their new key from GitHub","ad-key","password",{autocomplete:"off",required:true}),
+      lvl=h("select",{id:"ad-level","aria-label":"Level"},h("option",{value:"walker",text:"Walker: can post"}),h("option",{value:"admin",text:"Admin: can also set the date, name years, manage people"})),
+      out=h("div",{}),imsg=h("p",{class:"small err",role:"alert"}),mk=h("button",{class:"btn solid",type:"submit",text:"Make one-time link"});
+  var inviteForm=h("form",{onsubmit:async function(e){
+    e.preventDefault();imsg.textContent="";busy(mk,true,"Making link…");
+    try{
+      var c=code(16),id=await inviteId(c),box=await seal(c,{token:key.inp.value.trim(),level:lvl.value},CODE_ITER);
+      box.for=lab.inp.value.trim();box.made=Date.now();
+      var blob=await api("POST",repoPath(CFG.data)+"/git/blobs",{content:JSON.stringify(box),encoding:"utf-8"},tok);
+      var tree=await api("POST",repoPath(CFG.data)+"/git/trees",{tree:[{path:"invite.json",mode:"100644",type:"blob",sha:blob.sha}]},tok);
+      var commit=await api("POST",repoPath(CFG.data)+"/git/commits",{message:"One-time link",tree:tree.sha,parents:[]},tok);
+      await api("POST",repoPath(CFG.data)+"/git/refs",{ref:"refs/heads/invite-"+id,sha:commit.sha},tok);
+      var link=site+"#join="+c,cp=h("button",{class:"btn",type:"button",text:"Copy link",onclick:function(){
+        navigator.clipboard.writeText(link).then(function(){cp.textContent="Copied"},function(){cp.textContent="Press and hold the link to copy"});}});
+      out.replaceChildren(h("p",{text:"Send this to them privately. It works once."}),h("p",{class:"linkbox",id:"ad-link",text:link}),h("div",{class:"row"},cp));
+      key.inp.value="";lab.inp.value="";busy(mk,false,"Make one-time link");listPending();
+    }catch(x){say(imsg,x);busy(mk,false,"Make one-time link");}
+  }},lab.el,key.el,h("label",{},h("span",{class:"label",text:"Level"}),lvl),imsg,h("div",{class:"row"},mk));
+  /* pending links */
+  var pend=h("ul",{class:"people",id:"ad-pending"});
+  async function listPending(){
+    try{var br=await api("GET",repoPath(CFG.data)+"/branches?per_page=100",null,tok);
+      var inv=br.filter(function(b){return /^invite-[0-9a-f]{24}$/.test(b.name)});
+      if(!inv.length){pend.replaceChildren(h("li",{class:"muted small",text:"No unused links."}));return;}
+      var rows=await Promise.all(inv.map(async function(b){
+        var box=await rawJson(CFG.data,"invite.json",b.name).catch(function(){return null});
+        return h("li",{},h("span",{text:(box&&box.for)||"Unnamed link"}),
+          h("button",{class:"btn quiet",type:"button",text:"Cancel link",onclick:async function(){this.disabled=true;
+            try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/"+b.name,null,tok);}catch(x){}listPending();}}));
+      }));
+      pend.replaceChildren.apply(pend,rows);
+    }catch(x){pend.replaceChildren(h("li",{class:"small err",text:"Couldn't list unused links."}));}
+  }
+  /* people */
+  var people=h("ul",{class:"people",id:"ad-people"}),pmsg=h("p",{class:"small err",role:"alert"});
+  function listPeople(){
+    var ids=Object.keys(S.data.users).filter(function(k){return !S.data.users[k].removed});
+    people.replaceChildren.apply(people,ids.map(function(uid){
+      var u=S.data.users[uid],self=uid===S.me.uid,armed=false;
+      return h("li",{},h("span",{},h("b",{text:u.name})," · "+(u.level==="admin"?"Admin":"Walker")+(u.reset?" · waiting for new link":"")),
+        self?h("span",{class:"label",text:"You"}):h("span",{class:"row"},
+          h("button",{class:"btn quiet",type:"button",text:"Reset sign-in",onclick:async function(){this.disabled=true;
+            try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
+              if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Reset sign-in",sha:f.sha,branch:"main"},tok);
+              S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].reset=true},"Reset sign-in for "+u.name,tok));
+            }catch(x){say(pmsg,x);}listPeople();renderAll();}}),
+          h("button",{class:"btn quiet",type:"button",text:"Remove",onclick:async function(){
+            if(!armed){armed=true;this.textContent="Remove "+u.name+"?";return;}this.disabled=true;
+            try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
+              if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Remove sign-in",sha:f.sha,branch:"main"},tok);
+              S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].removed=true},"Remove "+u.name,tok));
+            }catch(x){say(pmsg,x);}listPeople();renderAll();}})));
+    }));
+  }
+  /* request form address */
+  var rq=field("Address of your request script","ad-req","url",{placeholder:"https://script.google.com/macros/s/…/exec"}),
+      rmsg=h("p",{class:"small",role:"status"});rq.inp.value=S.admin.requestUrl||"";
+  var reqForm=h("form",{onsubmit:async function(e){e.preventDefault();var v=rq.inp.value.trim();
+    if(v&&!/^https:\/\/script\.google\.com\//.test(v)){rmsg.textContent="That should start with https://script.google.com/";return;}
+    var ok=await saveAdmin(function(a){a.requestUrl=v},"Set request form address",rmsg);if(ok)rmsg.textContent=v?"Saved. The Ask to join button is on.":"Saved. The Ask to join button is off.";
+  }},rq.el,rmsg,h("div",{class:"row"},h("button",{class:"btn",type:"submit",text:"Save address"})));
+
+  modal("Admin",
+    h("h3",{text:"Give someone a link"}),
+    h("ol",{class:"small"},
+      h("li",{},"Open ",h("a",{href:KEY_URL,target:"_blank",rel:"noopener",text:"GitHub's new key page"}),". Name it after the person."),
+      h("li",{text:"Repository access: Only select repositories. Walker: carn-ingli-data. Admin: carn-ingli-data and carn-ingli."}),
+      h("li",{text:"Permissions: Contents, Read and write. Generate, then copy the key."}),
+      h("li",{text:"Paste it below and make their link."})),
+    inviteForm,out,
+    h("h3",{text:"Unused links"}),pend,
+    h("h3",{text:"People"}),people,pmsg,
+    h("p",{class:"small muted",text:"Remove takes someone off the list. To fully cut them off, also delete their key on GitHub (Settings, Developer settings, Personal access tokens)."}),
+    h("h3",{text:"Ask to join button"}),reqForm);
+  listPeople();listPending();
+}
+
+/* ================= boot ================= */
+function renderAll(){renderAcct();renderWalk();renderYears();renderRoll();}
+drawContours();renderAll();
+function route(){
+  var m=/^#join=([\w-]{10,})$/.exec(location.hash);
+  if(m)return openJoin(m[1]);
+  if(location.hash==="#setup")return openSetup();
+  if(location.hash==="#admin"&&isAdmin())return openAdmin();
+}
+load().then(route);
+window.addEventListener("hashchange",route);
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&!dlg.open)load()});
+setInterval(function(){if(!document.hidden&&!dlg.open&&!$("#lb").open)load()},120000);
+var ver=$("#ver");if(ver)ver.textContent="v"+CFG.version;
+})();
