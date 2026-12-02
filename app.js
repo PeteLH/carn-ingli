@@ -417,12 +417,12 @@ function busy(btn,on,text){btn.disabled=on;if(text)btn.textContent=text;}
 function renderAcct(){
   var a=$("#acct");
   if(S.me){
-    a.replaceChildren(h("span",{class:"label",text:"Signed in as "+S.me.name}),
+    a.replaceChildren.apply(a,[h("span",{class:"label",text:"Signed in as "+S.me.name}),
       isAdmin()?h("button",{class:"btn",type:"button",id:"open-admin",text:"Admin",onclick:openAdmin}):null,
-      h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}}));
+      h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}})].filter(Boolean));
   }else{
-    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
-      S.admin.requestUrl?h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}):null);
+    a.replaceChildren.apply(a,[h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
+      S.admin.requestUrl?h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}):null].filter(Boolean));
   }
 }
 
