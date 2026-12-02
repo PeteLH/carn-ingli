@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Carn Ingli Walk</title>
+<title>Cheps Christmas Walk: Carn Ingli</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -38,7 +38,8 @@ form label{display:flex;flex-direction:column;gap:4px}
 .top{position:relative;overflow:hidden;padding:36px 20px 8px}
 .top canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
 .top>div{position:relative;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.top h1{font-size:clamp(64px,21vw,168px);letter-spacing:-.01em}
+.top h1{font-size:clamp(54px,17vw,150px);letter-spacing:-.01em}
+.top h1 small{display:block;font-size:clamp(28px,8.8vw,78px);line-height:1;padding-bottom:.12em}
 .top h1 span{display:block;color:transparent;-webkit-text-stroke:2px var(--gorse)}
 .top .lede{font:700 clamp(24px,6.4vw,32px)/1.1 var(--hand);color:var(--bone);max-width:22ch}
 </style>
@@ -46,8 +47,7 @@ form label{display:flex;flex-direction:column;gap:4px}
   <canvas id="contours" aria-hidden="true"></canvas>
   <div>
     <p class="label">347 m · Trefdraeth · Sir Benfro</p>
-    <h1>Carn <span>Ingli</span></h1>
-    <p class="lede">Same hill. Same lot. Every year since 2015.</p>
+    <h1><small>Cheps Christmas Walk:</small> <span>Carn Ingli</span></h1>
     <div class="row" id="acct"></div>
     <p id="status" class="small muted" role="status">Loading the photos and plans…</p>
   </div>
@@ -131,7 +131,6 @@ form label{display:flex;flex-direction:column;gap:4px}
     <h2 id="roll-h">One stone per summit</h2>
     <ol class="roll" id="roll"></ol>
     <p id="roll-empty" class="blank">Nobody has claimed a summit yet. Tap "I was there" on a year to add a stone to your cairn.</p>
-    <p class="small muted" style="max-width:52ch">Carn Ingli, the rock of angels. Legend has it St Brynach climbed up here to talk with them. We mostly talk about lunch.</p>
     <div class="row"><button class="btn quiet" type="button" id="up">Climb back to the top</button></div>
     <p class="label" id="ver"></p>
   </section>
@@ -183,7 +182,7 @@ dialog::backdrop{background:#09110c}
 </style>
 <dialog id="dlg" aria-labelledby="dlg-h"><div class="in" id="dlg-in"></div></dialog>
 
-<script src="config.js?v=1.0.3"></script>
-<script src="app.js?v=1.0.3"></script>
+<script src="config.js?v=1.0.4"></script>
+<script src="app.js?v=1.0.4"></script>
 </body>
 </html>

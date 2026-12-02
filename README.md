@@ -1,4 +1,4 @@
-# Carn Ingli Walk
+# Cheps Christmas Walk: Carn Ingli
 
 A one-page homage to the annual walk up Carn Ingli: one timeline from the next walk down to 2015.
 
@@ -8,8 +8,8 @@ A one-page homage to the annual walk up Carn Ingli: one timeline from the next w
 
 ## Levels
 - **Public**: can look.
-- **Walker**: reply to the walk, tick "I was there", add photos and lines. Key: Contents read/write on `carn-ingli-data`.
-- **Admin**: also sets the date, names years, manages people and links. Key: Contents read/write on `carn-ingli-data` and `carn-ingli`.
+- **Walker**: reply to the walk, tick "I was there", add photos. Key: Contents read/write on `carn-ingli-data`.
+- **Admin**: also sets the date, manages people and links. Key: Contents read/write on `carn-ingli-data` and `carn-ingli`.
 
 ## First-time setup
 1. Create a fine-grained key at <https://github.com/settings/personal-access-tokens/new>:

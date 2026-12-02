@@ -208,7 +208,7 @@ function renderWalk(){
   $("#walk-edit").hidden=!isAdmin();
   if(!d){
     count.append(h("span",{text:"Date to be decided"}));
-    $("#when").textContent="";$("#meet").textContent="We meet at the Llwyngwair Arms, as always.";
+    $("#when").textContent="";$("#meet").textContent="Start @ The Llwyn";
     $("#rsvp").hidden=true;$("#walk-edit").textContent="Set the date";return;
   }
   var days=daysTo();
@@ -219,7 +219,7 @@ function renderWalk(){
   var when=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   if(w.time&&/^\d\d:\d\d$/.test(w.time))when+=", "+w.time;
   $("#when").textContent=when;
-  $("#meet").textContent=days<0?"":"Meet at the Llwyngwair Arms.";
+  $("#meet").textContent=days<0?"":"Start @ The Llwyn";
   $("#walk-edit").textContent=days<0?"Set the next date":"Change the date";
   var mine=S.me&&S.data.rsvp[S.me.uid]&&S.data.rsvp[S.me.uid].for===w.date?S.data.rsvp[S.me.uid].status:null;
   $("#rsvp").hidden=!(S.me&&days>=0);
@@ -330,11 +330,6 @@ function renderYears(){
           this.disabled=true;
           saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y);if(i>-1)a.splice(i,1);else a.push(y);d.there[me.uid]=a.sort();},"I was there "+y,msg);}}):null,
         h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
-        h("button",{class:"btn",type:"button",text:"Add a line",onclick:function(){ask("line-"+y,"Something said at the top","",200,function(v){
-          if(!v){renderYears();return;}
-          saveData(function(d){d.lines.push({id:hex(rand(6)),year:y,text:v,by:me.uid,at:Date.now()})},"Add a line to "+y,msg);})}}),
-        adm?h("button",{class:"btn quiet",type:"button",text:title?"Rename":"Name this year",onclick:function(){ask("title-"+y,"What "+y+" is remembered for",title,70,function(v){
-          saveAdmin(function(a){a.years[y]={note:v}},"Name "+y,msg);})}}):null,
         file):null,
       msg);
   }));
