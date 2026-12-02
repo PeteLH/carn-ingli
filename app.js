@@ -290,7 +290,8 @@ function renderYears(){
     var strip=ph.length?h("div",{class:"strip","data-y":y,tabindex:"0",role:"group","aria-label":"Photos from "+y,
         onkeydown:function(e){if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();this.scrollBy({left:(e.key==="ArrowRight"?1:-1)*this.clientWidth*0.8,behavior:calm?"auto":"smooth"});}}},
       ph.map(function(p,i){
-        var b=h("button",{type:"button","aria-label":"Open photo "+(i+1)+" of "+ph.length+" from "+y,onclick:function(){if(!b.classList.contains("gone"))openLb(y,i)}});
+        var tilt=((prng("photo:"+p.id)()*2-1)*4.5).toFixed(1);
+        var b=h("button",{type:"button",style:"transform:rotate("+tilt+"deg)","aria-label":"Open photo "+(i+1)+" of "+ph.length+" from "+y,onclick:function(){if(!b.classList.contains("gone"))openLb(y,i)}});
         var im=h("img",{src:photoSrc(p),alt:"Carn Ingli walk, "+y,loading:"lazy"});
         im.addEventListener("error",function(){b.classList.add("gone");b.replaceChildren("Photo unavailable")});
         b.append(im);return b;
