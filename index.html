@@ -133,7 +133,7 @@ form label{display:flex;flex-direction:column;gap:4px}
 .stones{display:flex;flex-wrap:wrap;gap:3px}
 .stones i{width:17px;height:11px;border-radius:5px 7px 4px 6px;background:var(--muted)}
 .stones i:nth-child(3n){border-radius:6px 4px 6px 5px;width:14px}
-.roll li:first-child .stones i{background:var(--gorse)}
+.roll li.top .stones i{background:var(--gorse)}
 .roll .n{font:500 14px var(--mono);font-variant-numeric:tabular-nums}
 #base h2{font-size:clamp(52px,15vw,96px);padding-top:6px}
 </style>
@@ -237,10 +237,10 @@ dialog::backdrop{background:#09110c}
 .roll .nm{grid-area:n}.roll .n{grid-area:c}.roll .stones{grid-area:s}
 .stones{gap:2px}
 .stones i,.stones i:nth-child(3n){width:19px;height:14px;border-radius:0;background:var(--bone);clip-path:polygon(0 100%,36% 22%,50% 46%,68% 0,100% 100%)}
-.roll li:first-child .stones i{background:var(--gorse)}
+.roll li.top .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.4.2"></script>
-<script src="app.js?v=1.4.2"></script>
+<script src="config.js?v=1.4.3"></script>
+<script src="app.js?v=1.4.3"></script>
 </body>
 </html>
