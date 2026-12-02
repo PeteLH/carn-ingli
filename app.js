@@ -324,13 +324,13 @@ function renderYears(){
         return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
       })):null,
       went.length?wallEl(y):null,
-      iWent&&!(M&&M.y===y)?h("button",{class:"link",type:"button",text:"Move my signature",onclick:function(){startMove(y)}}):null,
+      S.hintYear===y&&iWent&&!(M&&M.y===y)?h("p",{class:"small muted hint",text:"Press and hold your signature to move it."}):null,
       M&&M.y===y&&me?moveControls(y,msg):null,
       slot,
       me&&!(M&&M.y===y)?h("div",{class:"row"},
         !(isHost&&ahead)?h("button",{class:"btn",type:"button","aria-pressed":String(!!iWent),text:"I was there",onclick:function(){
           var btn=this;
-          function tick(sig){btn.disabled=true;
+          function tick(sig){btn.disabled=true;S.hintYear=iWent?null:y;
             saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y),add=sig?i<0:i<0;
               if(sig)d.sigs[me.uid]=sig;
               if(!d.place[y]||typeof d.place[y]!=="object")d.place[y]={};
@@ -522,6 +522,17 @@ function wallEl(y){
         setPos(el,M.pos,Hu);});
       el.addEventListener("pointerup",function(){drag=null});el.addEventListener("pointercancel",function(){drag=null});
     }
+    else if(S.me&&u===S.me.uid&&!M){
+      el.classList.add("own");el.setAttribute("tabindex","0");el.setAttribute("aria-label","Your signature. Press and hold, or press Enter, to move it.");
+      var timer=null,sx=0,sy=0;
+      function cancel(){clearTimeout(timer);timer=null;}
+      el.addEventListener("pointerdown",function(e){sx=e.clientX;sy=e.clientY;cancel();
+        timer=setTimeout(function(){timer=null;try{navigator.vibrate&&navigator.vibrate(12)}catch(z){}startMove(y);},480);});
+      el.addEventListener("pointermove",function(e){if(timer&&(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9))cancel();});
+      el.addEventListener("pointerup",cancel);el.addEventListener("pointercancel",cancel);el.addEventListener("pointerleave",cancel);
+      el.addEventListener("contextmenu",function(e){e.preventDefault()});
+      el.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();startMove(y);}});
+    }
     wall.append(el);
   });
   return wall;
@@ -544,6 +555,7 @@ function moveControls(y,msg){
 }
 function startMove(y){
   var L=wallLayout(S.data,y),p=L.pos[S.me.uid];if(!p)return;
+  S.hintYear=null;
   M={y:y,pos:{x:p.x,y:p.y,r:p.r,s:p.s},Hu:L.Hu+14,live:false};
   renderYears();M.live=true;
 }
