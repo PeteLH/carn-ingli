@@ -82,7 +82,6 @@ form label{display:flex;flex-direction:column;gap:4px}
       <button class="btn" type="button" data-rsvp="out" aria-pressed="false">Can't make it</button>
     </div>
     <div class="who small" id="who"></div>
-    <div class="row"><button class="link" type="button" id="walk-edit" hidden>Set the date</button></div>
     <form id="walk-form" hidden>
       <div class="row">
         <label style="flex:1 1 150px"><span class="label">Date</span><input type="date" id="walk-date" required></label>
@@ -180,7 +179,7 @@ dialog::backdrop{background:#09110c}
 </dialog>
 
 <style>
-#dlg{background:var(--night);color:var(--bone);width:min(100vw,520px);max-width:100vw;height:auto;max-height:100%;border:1px solid var(--line);border-radius:14px;padding:0}
+#dlg{background:var(--night);color:var(--bone);width:min(100vw,520px);max-width:100vw;height:fit-content;max-height:100%;border:1px solid var(--line);border-radius:14px;padding:0}
 #dlg::backdrop{background:rgba(5,10,7,.8)}
 #dlg .in{display:flex;flex-direction:column;gap:14px;padding:20px}
 #dlg h2{font-size:36px}
@@ -218,6 +217,8 @@ dialog::backdrop{background:#09110c}
 #meet{margin-top:-8px}
 #rsvp{margin-top:4px}
 .link{color:var(--bone)}
+.menu{display:flex;flex-direction:column;gap:10px}
+.menu .btn{width:100%;text-align:left}
 .node{padding-bottom:46px;gap:12px}
 .wall{margin:2px 0 0}
 .wsig.own{cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:6px}
@@ -234,7 +235,7 @@ dialog::backdrop{background:#09110c}
 .roll li:first-child .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.3.7"></script>
-<script src="app.js?v=1.3.7"></script>
+<script src="config.js?v=1.4.0"></script>
+<script src="app.js?v=1.4.0"></script>
 </body>
 </html>

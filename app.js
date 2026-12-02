@@ -205,11 +205,10 @@ function renderWalk(){
   var w=walk(),d=w&&parseDay(w.date),count=$("#count"),who=$("#who");
   if(d&&d.getFullYear()<hostYear())d=null;
   count.replaceChildren();who.replaceChildren();
-  $("#walk-edit").hidden=!isAdmin();
   if(!d){
     count.append(h("span",{text:"Date to be decided"}));
     $("#when").textContent="";$("#meet").textContent="Start @ The Llwyn";
-    $("#rsvp").hidden=true;$("#walk-edit").textContent="Set the date";return;
+    $("#rsvp").hidden=true;return;
   }
   var days=daysTo();
   if(days>1)count.append(h("b",{text:days}),h("span",{text:"days to go"}));
@@ -219,7 +218,7 @@ function renderWalk(){
   var time=w.time&&/^\d\d:\d\d$/.test(w.time)?w.time:"";
   $("#when").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
   $("#meet").textContent=days<0?"":(time?time+" · ":"")+"Start @ The Llwyn";
-  $("#walk-edit").textContent=days<0?"Set the next date":"Change the date";
+  
   var mine=S.me&&S.data.rsvp[S.me.uid]&&S.data.rsvp[S.me.uid].for===w.date?S.data.rsvp[S.me.uid].status:null;
   $("#rsvp").hidden=!(S.me&&days>=0);
   document.querySelectorAll("[data-rsvp]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.rsvp===mine))});
@@ -250,10 +249,11 @@ document.querySelectorAll("[data-rsvp]").forEach(function(b){
       "Walk reply",$("#meet")).then(function(){b.disabled=false});
   });
 });
-$("#walk-edit").addEventListener("click",function(){
+function openWalkForm(){
   var w=walk()||{};$("#walk-date").value=w.date||"";$("#walk-time").value=w.time||"";
-  $("#walk-form").hidden=false;$("#walk-date").focus();
-});
+  $("#walk-form").hidden=false;go("y"+hostYear());
+  setTimeout(function(){try{$("#walk-date").focus({preventScroll:true})}catch(e){}},calm?0:450);
+}
 function closeWalkForm(){$("#walk-form").hidden=true;if(document.activeElement)document.activeElement.blur();S.yearsDirty=false;renderYears();}
 $("#walk-cancel").addEventListener("click",closeWalkForm);
 $("#walk-form").addEventListener("submit",function(ev){
@@ -440,16 +440,26 @@ function busy(btn,on,text){btn.disabled=on;if(text)btn.textContent=text;}
 function renderAcct(){
   var a=$("#acct");
   if(S.me){
-    a.replaceChildren.apply(a,[h("span",{class:"label",text:S.asWalker&&realAdmin()?"Viewing as a Walker":"Signed in as "+S.me.name}),
-      isAdmin()?h("button",{class:"btn",type:"button",id:"open-admin",text:"Admin",onclick:openAdmin}):null,
-      S.data.sigs[S.me.uid]?h("button",{class:"btn quiet",type:"button",id:"redo-sig",text:"Redo my signature",onclick:function(){var uid=S.me.uid;
-        openSign(function(sig){saveData(function(d){d.sigs[uid]=sig},"New signature",$("#status"))})}}):null,
-      realAdmin()?h("button",{class:"btn quiet",type:"button",id:"as-walker",text:S.asWalker?"Back to Admin view":"View as Walker",onclick:function(){S.asWalker=!S.asWalker;renderAll()}}):null,
-      h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}})].filter(Boolean));
+    a.replaceChildren.apply(a,[S.asWalker&&realAdmin()?h("span",{class:"label",text:"Viewing as a Walker"}):null,
+      h("button",{class:"btn",type:"button",id:"open-menu","aria-label":"Signed in as "+S.me.name+". Open menu",text:S.me.name,onclick:openMenu})].filter(Boolean));
   }else{
-    a.replaceChildren.apply(a,[h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
-      S.admin.requestUrl?h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}):null].filter(Boolean));
+    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}));
   }
+}
+/* one button, everything else behind it */
+function openMenu(){
+  if(!S.me)return;
+  var uid=S.me.uid,d=daysTo(),hasDate=d!==null&&d>=0;
+  function item(id,text,fn,cls){return h("button",{class:"btn"+(cls?" "+cls:""),type:"button",id:id,text:text,onclick:fn});}
+  modal(S.me.name,
+    h("p",{class:"label",text:realAdmin()?"Admin":"Walker"}),
+    h("div",{class:"menu"},
+      isAdmin()?item("set-date",hasDate?"Change the walk date":"Set the walk date",function(){dlg.close();openWalkForm();}):null,
+      isAdmin()?item("open-admin","People and links",openAdmin):null,
+      realAdmin()?item("as-walker",S.asWalker?"Back to Admin view":"View as a Walker",function(){S.asWalker=!S.asWalker;dlg.close();renderAll();}):null,
+      S.data.sigs[uid]?item("redo-sig","Redo my signature",function(){
+        openSign(function(sig){saveData(function(d){d.sigs[uid]=sig},"New signature",$("#status"))});}):null,
+      item("sign-out","Sign out",function(){dlg.close();signOut();renderAll();},"quiet")));
 }
 
 /* ---- signatures ---- */
@@ -608,7 +618,8 @@ function openSignIn(){
       S.notice="";remember();dlg.close();await load();
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
   }},n.el,p.el,msg,h("div",{class:"row"},go)),
-  h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}));
+  h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
+  S.admin.requestUrl?h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})):null);
 }
 
 /* ---- make an account from a key ---- */
