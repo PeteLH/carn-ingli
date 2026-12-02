@@ -5,6 +5,6 @@ window.CARN_CONFIG = Object.assign({
   data: "carn-ingli-data",   /* public data repo: posts, photos, locked sign-in keys */
   api: "https://api.github.com",
   raw: "https://raw.githubusercontent.com",
-  first: 2015,
-  version: "1.2.1"
+  first: 2014,
+  version: "1.2.2"
 }, window.CARN_CONFIG || {});

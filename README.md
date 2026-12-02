@@ -1,6 +1,6 @@
 # Chepmas Walk: Carn Ingli
 
-A one-page homage to the annual walk up Carn Ingli: one timeline from the next walk down to 2015.
+A one-page homage to the annual walk up Carn Ingli: one timeline from the next walk down to 2014.
 
 - **This repo** is the page (GitHub Pages) plus `admin.json` (walk date, year names, request form address).
 - **`carn-ingli-data`** holds posts, photos and each person's locked sign-in key.
