@@ -91,7 +91,8 @@ function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};
 var S={me:null,data:tidyData(null),admin:tidyAdmin(null),local:{},yearsDirty:false,loaded:false};
 try{var saved=JSON.parse(localStorage.getItem("carn-me")||"null");if(saved&&saved.token&&saved.uid)S.me=saved;}catch(e){}
 function remember(){try{if(S.me)localStorage.setItem("carn-me",JSON.stringify(S.me));else localStorage.removeItem("carn-me");}catch(e){}}
-function isAdmin(){return !!(S.me&&S.me.level==="admin")}
+function realAdmin(){return !!(S.me&&S.me.level==="admin")}
+function isAdmin(){return realAdmin()&&!S.asWalker}
 function nameOf(id){var u=S.data.users[id];return (u&&u.name)||"A walker"}
 function say(el,e){
   var m="That didn't save. Check your signal and try again.";
@@ -108,7 +109,7 @@ async function load(){
       try{d=(await getFile(CFG.data,"data.json",tok)).data;}
       catch(e){if(e.status===401){signOut("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");return load();}throw e;}
     }else d=await rawJson(CFG.data,"data.json");
-    a=isAdmin()?(await getFile(CFG.site,"admin.json",tok).catch(function(){return {data:null}})).data:null;
+    a=realAdmin()?(await getFile(CFG.site,"admin.json",tok).catch(function(){return {data:null}})).data:null;
     if(!a)a=await rawJson(CFG.site,"admin.json");
     S.data=tidyData(d);S.admin=tidyAdmin(a);S.loaded=true;
     if(S.me&&S.data.users[S.me.uid]&&S.data.users[S.me.uid].removed){signOut("You've been removed from the walk's list.");}
@@ -118,7 +119,7 @@ async function load(){
   }
   renderAll();
 }
-function signOut(msg){S.me=null;remember();renderAcct();S.notice=msg||"";$("#status").hidden=!msg;$("#status").textContent=msg||"";}
+function signOut(msg){S.me=null;S.asWalker=false;remember();renderAcct();S.notice=msg||"";$("#status").hidden=!msg;$("#status").textContent=msg||"";}
 
 /* ================= summit contours ================= */
 function drawContours(){
@@ -422,8 +423,9 @@ function busy(btn,on,text){btn.disabled=on;if(text)btn.textContent=text;}
 function renderAcct(){
   var a=$("#acct");
   if(S.me){
-    a.replaceChildren.apply(a,[h("span",{class:"label",text:"Signed in as "+S.me.name}),
+    a.replaceChildren.apply(a,[h("span",{class:"label",text:S.asWalker&&realAdmin()?"Viewing as a Walker":"Signed in as "+S.me.name}),
       isAdmin()?h("button",{class:"btn",type:"button",id:"open-admin",text:"Admin",onclick:openAdmin}):null,
+      realAdmin()?h("button",{class:"btn quiet",type:"button",id:"as-walker",text:S.asWalker?"Back to Admin view":"View as Walker",onclick:function(){S.asWalker=!S.asWalker;renderAll()}}):null,
       h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}})].filter(Boolean));
   }else{
     a.replaceChildren.apply(a,[h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
