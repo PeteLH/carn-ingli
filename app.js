@@ -413,13 +413,19 @@ $("#lb-del").addEventListener("click",async function(){
 });
 
 /* ================= roll of honour ================= */
+/* walks that have happened: every year on the timeline except one still to come */
+function walksSoFar(){
+  var host=hostYear(),dt=daysTo(),ahead=dt===null||dt>=0||(parseDay(walk().date).getFullYear()<host);
+  return yearList().filter(function(y){return !(y===host&&ahead)}).length;
+}
 function renderRoll(){
   var rows=[],k,n;for(k in S.data.there){n=(S.data.there[k]||[]).length;if(n)rows.push({id:k,n:n,name:nameOf(k)});}
   rows.sort(function(a,b){return b.n-a.n||a.name.localeCompare(b.name)});
+  var total=walksSoFar();rows.forEach(function(r){if(r.n>total)total=r.n});
   $("#roll-empty").hidden=!!rows.length;
   $("#roll").replaceChildren.apply($("#roll"),rows.map(function(r){
     var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
-    return h("li",{class:r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n",text:r.n+(r.n===1?" summit":" summits")}));
+    return h("li",{class:r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
   }));
 }
 
