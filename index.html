@@ -164,6 +164,8 @@ dialog::backdrop{background:#09110c}
 .lb img{max-width:100%;max-height:100%;object-fit:contain}
 .lb .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px 16px}
 .lb .cap{flex:1 1 100%}
+.lb select{min-height:44px;background:#09110c;color:#f1eadb;border:1.5px solid #55615f;border-radius:8px;padding:6px 10px;font:inherit}
+.lb #lb-move{flex:1 1 100%}
 </style>
 <dialog id="lb" aria-label="Photo">
   <div class="lb">
@@ -171,6 +173,7 @@ dialog::backdrop{background:#09110c}
     <div class="bar">
       <p class="cap label" id="lb-cap"></p>
       <div class="row"><button class="btn" type="button" id="lb-prev">Previous</button><button class="btn" type="button" id="lb-next">Next</button></div>
+      <label class="row" id="lb-move" hidden><span class="label">Move to year</span><select id="lb-year"></select></label>
       <div class="row"><button class="btn quiet" type="button" id="lb-del" hidden>Delete photo</button><button class="btn" type="button" id="lb-close">Close</button></div>
     </div>
   </div>
@@ -221,7 +224,7 @@ dialog::backdrop{background:#09110c}
 .roll li:first-child .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.3.1"></script>
-<script src="app.js?v=1.3.1"></script>
+<script src="config.js?v=1.3.2"></script>
+<script src="app.js?v=1.3.2"></script>
 </body>
 </html>

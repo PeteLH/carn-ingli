@@ -384,8 +384,19 @@ function showLb(){
   $("#lb-cap").textContent=LB.y+" · "+(LB.i+1)+" of "+ph.length+(p.by?" · added by "+nameOf(p.by):"");
   $("#lb-prev").disabled=$("#lb-next").disabled=ph.length<2;
   LB.armed=false;$("#lb-del").textContent="Delete photo";
-  $("#lb-del").hidden=!(S.me&&(isAdmin()||p.by===S.me.uid));
+  var mine=!!(S.me&&(isAdmin()||p.by===S.me.uid)),sel=$("#lb-year");
+  $("#lb-del").hidden=!mine;$("#lb-move").hidden=!mine;
+  if(mine){sel.replaceChildren.apply(sel,yearList().map(function(y){return h("option",{value:y,text:y})}));sel.value=String(LB.y);sel.disabled=false;}
 }
+$("#lb-year").addEventListener("change",async function(){
+  var sel=this,to=parseInt(sel.value,10),p=photosOf(LB.y)[LB.i];
+  if(!p||!S.me||!to||to===LB.y)return;
+  sel.disabled=true;
+  await saveData(function(d){d.photos.forEach(function(x){if(x.id===p.id)x.year=to})},"Move a photo to "+to,$("#lb-cap"));
+  var i=photosOf(to).findIndex(function(x){return x.id===p.id});
+  if(i>-1){LB.y=to;LB.i=i;}
+  if($("#lb").open)showLb();
+});
 function openLb(y,i){LB.y=y;LB.i=i;showLb();$("#lb").showModal();}
 $("#lb-prev").addEventListener("click",function(){LB.i--;showLb()});
 $("#lb-next").addEventListener("click",function(){LB.i++;showLb()});
