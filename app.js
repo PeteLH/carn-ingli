@@ -449,7 +449,7 @@ function scatter(key){
   var hsh=2166136261,i;for(i=0;i<key.length;i++){hsh^=key.charCodeAt(i);hsh=Math.imul(hsh,16777619);}
   function next(){hsh^=hsh<<13;hsh^=hsh>>>17;hsh^=hsh<<5;return ((hsh>>>0)%10000)/10000;}
   next();
-  var rot=(next()*2-1)*9,size=0.82+next()*0.42,dx=(next()*2-1)*8,dy=(next()*2-1)*7;
+  var rot=(next()*2-1)*15,size=0.75+next()*0.6,dx=(next()*2-1)*20,dy=(next()*2-1)*13;
   return "translate("+dx.toFixed(1)+"px,"+dy.toFixed(1)+"px) rotate("+rot.toFixed(1)+"deg) scale("+size.toFixed(2)+")";
 }
 function sigEl(uid,year){
