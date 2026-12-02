@@ -55,6 +55,11 @@ async function rawJson(repo,path,branch){
   if(!r.ok){var e=new Error("read "+r.status);e.status=r.status;throw e;}
   return r.json();
 }
+/* newest copy without signing in: GitHub's plain file address can lag a few minutes behind */
+async function freshJson(repo,path){
+  try{var f=await getFile(repo,path,null);return f.data;}
+  catch(e){return rawJson(repo,path);}
+}
 async function getFile(repo,path,token){
   try{var j=await api("GET",repoPath(repo)+"/contents/"+path+"?ref=main",null,token);
     return {sha:j.sha,data:JSON.parse(td.decode(unb64(j.content)))};}
@@ -439,10 +444,12 @@ function openSignIn(){
   modal("Sign in",h("form",{onsubmit:async function(e){
     e.preventDefault();msg.textContent="";busy(go,true,"Checking…");
     try{
+      var latest=await freshJson(CFG.data,"data.json");if(latest)S.data=tidyData(latest);
       var uid=findUser(n.inp.value);
-      var box=uid&&await rawJson(CFG.data,"users/"+uid+".json");
-      if(!box)throw new Error("That name and password don't match.");
-      var sec;try{sec=await unseal(p.inp.value,box);}catch(x){throw new Error("That name and password don't match.");}
+      if(!uid)throw new Error("There's no account called \""+n.inp.value.trim()+"\". Check the spelling, or ask an admin for a link.");
+      var box=await freshJson(CFG.data,"users/"+uid+".json");
+      if(!box)throw new Error("That account is waiting for a new link from an admin.");
+      var sec;try{sec=await unseal(p.inp.value,box);}catch(x){throw new Error("That password isn't right.");}
       try{await api("GET",repoPath(CFG.data)+"/contents/data.json?ref=main",null,sec.token);}
       catch(x){if(x.status===401)throw new Error("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");throw x;}
       S.me={uid:uid,name:S.data.users[uid].name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:sec.token};
@@ -500,7 +507,7 @@ async function openJoin(c){
           if(u.reset)adopt=clash;
           else{
             /* same person renewing their key: their old password proves it */
-            var oldBox=await rawJson(CFG.data,"users/"+clash+".json");
+            var oldBox=await freshJson(CFG.data,"users/"+clash+".json");
             try{if(oldBox)await unseal(v.password,oldBox);adopt=clash;}catch(x){throw new Error("Someone is already using that name. Pick another, or use your existing password to renew.");}
           }
         }
