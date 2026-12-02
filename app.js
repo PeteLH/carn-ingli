@@ -216,10 +216,9 @@ function renderWalk(){
   else if(days===1)count.append(h("b",{text:"1"}),h("span",{text:"day to go"}));
   else if(days===0)count.append(h("span",{text:"Today. Boots on."}));
   else count.append(h("span",{text:"Done for this year"}));
-  var when=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  if(w.time&&/^\d\d:\d\d$/.test(w.time))when+=", "+w.time;
-  $("#when").textContent=when;
-  $("#meet").textContent=days<0?"":"Start @ The Llwyn";
+  var time=w.time&&/^\d\d:\d\d$/.test(w.time)?w.time:"";
+  $("#when").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+  $("#meet").textContent=days<0?"":(time?time+" · ":"")+"Start @ The Llwyn";
   $("#walk-edit").textContent=days<0?"Set the next date":"Change the date";
   var mine=S.me&&S.data.rsvp[S.me.uid]&&S.data.rsvp[S.me.uid].for===w.date?S.data.rsvp[S.me.uid].status:null;
   $("#rsvp").hidden=!(S.me&&days>=0);
@@ -339,7 +338,7 @@ function renderYears(){
               else if(!sig){a.splice(i,1);delete d.place[y][me.uid];}
               d.there[me.uid]=a.sort();},"I was there "+y,msg);}
           if(!iWent&&!S.data.sigs[me.uid])openSign(tick);else tick(null);}}):null,
-        h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
+        isHost&&dt>0?null:h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
         iWent?h("button",{class:"btn quiet",type:"button",text:"Move my signature",onclick:function(){startMove(y)}}):null,
         file):null,
       msg);
