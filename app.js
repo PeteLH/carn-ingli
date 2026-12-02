@@ -419,7 +419,7 @@ function renderRoll(){
   $("#roll-empty").hidden=!!rows.length;
   $("#roll").replaceChildren.apply($("#roll"),rows.map(function(r){
     var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
-    return h("li",{class:r.n===rows[0].n?"top":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n",text:r.n+(r.n===1?" summit":" summits")}));
+    return h("li",{class:r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n",text:r.n+(r.n===1?" summit":" summits")}));
   }));
 }
 
