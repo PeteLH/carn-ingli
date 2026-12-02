@@ -324,6 +324,7 @@ function renderYears(){
         return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
       })):null,
       went.length?wallEl(y):null,
+      iWent&&!(M&&M.y===y)?h("button",{class:"link",type:"button",text:"Move my signature",onclick:function(){startMove(y)}}):null,
       M&&M.y===y&&me?moveControls(y,msg):null,
       slot,
       me&&!(M&&M.y===y)?h("div",{class:"row"},
@@ -339,7 +340,6 @@ function renderYears(){
               d.there[me.uid]=a.sort();},"I was there "+y,msg);}
           if(!iWent&&!S.data.sigs[me.uid])openSign(tick);else tick(null);}}):null,
         isHost&&dt>0?null:h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
-        iWent?h("button",{class:"btn quiet",type:"button",text:"Move my signature",onclick:function(){startMove(y)}}):null,
         file):null,
       msg);
   }));
@@ -468,12 +468,14 @@ function prng(key){
   function next(){hsh^=hsh<<13;hsh^=hsh>>>17;hsh^=hsh<<5;return ((hsh>>>0)%100000)/100000;}
   next();return next;
 }
-function wallHeight(n,maxY){return Math.max(46,Math.ceil(n/3)*15+16,(maxY||0)+11);}
+/* room to look for a spot in: grows a row at a time, so a quiet wall stays short */
+function wallHeight(n,maxY){return Math.max(20,Math.ceil(n/3)*15+6,(maxY||0)+9);}
+function wallFit(taken){var m=0;taken.forEach(function(t){if(t.y>m)m=t.y});return Math.max(17,m+9);}
 /* find the emptiest spot among the signatures already there */
 function autoPlace(taken,Hu,key){
   var rnd=prng(key),best=null,bs=-Infinity,i,c,sc;
   for(i=0;i<220;i++){
-    c={x:15+rnd()*70,y:8+rnd()*(Hu-16)};sc=9;
+    c={x:16+rnd()*68,y:8+rnd()*Math.max(1,Hu-15)};sc=9;
     taken.forEach(function(t){var dx=(c.x-t.x)/SIG_UW,dy=(c.y-t.y)/(SIG_UH*1.15),q=dx*dx+dy*dy;if(q<sc)sc=q;});
     sc-=c.y/Hu*0.12;
     if(sc>bs){bs=sc;best=c;}
@@ -489,7 +491,7 @@ function wallLayout(d,y,skip){
   ids.forEach(function(u){if(okPos(saved[u])){pos[u]={x:+saved[u].x,y:+saved[u].y,r:+saved[u].r||0,s:+saved[u].s||1};taken.push(pos[u]);if(pos[u].y>maxY)maxY=pos[u].y;}});
   var Hu=wallHeight(ids.length,maxY);
   ids.forEach(function(u){if(!pos[u]){pos[u]=autoPlace(taken,Hu,u+":"+y);taken.push(pos[u]);}});
-  return {ids:ids,pos:pos,taken:taken,Hu:Hu};
+  return {ids:ids,pos:pos,taken:taken,Hu:wallFit(taken)};
 }
 function sigInk(uid){
   var sig=S.data.sigs[uid],name=nameOf(uid);
