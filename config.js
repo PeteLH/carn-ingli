@@ -6,5 +6,5 @@ window.CARN_CONFIG = Object.assign({
   api: "https://api.github.com",
   raw: "https://raw.githubusercontent.com",
   first: 2015,
-  version: "1.1.3"
+  version: "1.2.0"
 }, window.CARN_CONFIG || {});
