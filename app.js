@@ -128,7 +128,7 @@ function drawContours(){
   c.width=r.width*d;c.height=r.height*d;
   var x=c.getContext("2d");x.scale(d,d);
   var cx=r.width*0.8,cy=r.height*0.42,max=Math.max(r.width,r.height),i=0,R,t,a,rr,px,py;
-  x.strokeStyle="#C77DD8";
+  x.strokeStyle="#F7ECD0";
   for(R=9;R<max;R+=11+i*0.9,i++){
     x.beginPath();
     for(t=0;t<=128;t++){a=t/128*Math.PI*2;
