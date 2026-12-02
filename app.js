@@ -323,7 +323,7 @@ function renderYears(){
           saveData(function(d){d.lines=d.lines.filter(function(x){return x.id!==l.id})},"Delete a line",msg);}});
         return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
       })):null,
-      went.length?h("div",{class:"sigs",role:"list","aria-label":"Signed by"},went.slice().sort(function(a,b){return nameOf(a).localeCompare(nameOf(b))}).map(sigEl)):null,
+      went.length?h("div",{class:"sigs",role:"list","aria-label":"Signed by"},went.slice().sort(function(a,b){return nameOf(a).localeCompare(nameOf(b))}).map(function(u){return sigEl(u,y)})):null,
       slot,
       me?h("div",{class:"row"},
         !(isHost&&ahead)?h("button",{class:"btn",type:"button","aria-pressed":String(!!iWent),text:"I was there",onclick:function(){
@@ -444,13 +444,21 @@ function sigPath(sig){
     for(i=2;i+1<st.length;i+=2)d+=" L"+(+st[i])+" "+(+st[i+1]);
     return d;}).join(" ");
 }
-function sigEl(uid){
-  var sig=S.data.sigs[uid],name=nameOf(uid);
-  if(!sig||!Array.isArray(sig.strokes)||!sig.strokes.length)return h("span",{class:"sig-name",role:"listitem",text:name});
+/* each signature lands a little differently, like a real visitors' book, but always the same way for the same person and year */
+function scatter(key){
+  var hsh=2166136261,i;for(i=0;i<key.length;i++){hsh^=key.charCodeAt(i);hsh=Math.imul(hsh,16777619);}
+  function next(){hsh^=hsh<<13;hsh^=hsh>>>17;hsh^=hsh<<5;return ((hsh>>>0)%10000)/10000;}
+  next();
+  var rot=(next()*2-1)*9,size=0.82+next()*0.42,dx=(next()*2-1)*8,dy=(next()*2-1)*7;
+  return "translate("+dx.toFixed(1)+"px,"+dy.toFixed(1)+"px) rotate("+rot.toFixed(1)+"deg) scale("+size.toFixed(2)+")";
+}
+function sigEl(uid,year){
+  var sig=S.data.sigs[uid],name=nameOf(uid),tf=scatter(uid+":"+year);
+  if(!sig||!Array.isArray(sig.strokes)||!sig.strokes.length)return h("span",{class:"sig-name",role:"listitem",text:name,style:"transform:"+tf});
   var svg=document.createElementNS(SVGNS,"svg"),p=document.createElementNS(SVGNS,"path"),t=document.createElementNS(SVGNS,"title");
   svg.setAttribute("viewBox","0 0 "+SIG_W+" "+SIG_H);svg.setAttribute("class","sig");svg.setAttribute("role","img");svg.setAttribute("aria-label",name+"'s signature");
   t.textContent=name;p.setAttribute("d",sigPath(sig));svg.append(t,p);
-  return h("span",{role:"listitem"},svg);
+  return h("span",{role:"listitem",style:"transform:"+tf},svg);
 }
 function openSign(done){
   var cv=h("canvas",{id:"sig-pad",class:"sigpad","aria-label":"Draw your signature here"}),strokes=[],cur=null,n=0,
