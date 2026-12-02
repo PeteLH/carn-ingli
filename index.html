@@ -137,11 +137,11 @@ form label{display:flex;flex-direction:column;gap:4px}
 .roll .n{font:500 14px var(--mono);font-variant-numeric:tabular-nums}
 #base h2{font-size:clamp(52px,15vw,96px);padding-top:6px}
 </style>
-  <section class="node" id="base" data-chip="Roll" aria-labelledby="roll-h">
-    <p class="label" style="padding-top:16px">Trailhead · roll of honour</p>
-    <h2 id="roll-h">One stone per summit</h2>
+  <section class="node" id="base" data-chip="Summits" aria-labelledby="roll-h">
+    <p class="label" style="padding-top:16px">Trailhead</p>
+    <h2 id="roll-h">Summit counts</h2>
     <ol class="roll" id="roll"></ol>
-    <p id="roll-empty" class="blank">Nobody has claimed a summit yet. Tap "I was there" on a year to add a stone to your cairn.</p>
+    <p id="roll-empty" class="blank">Nobody has claimed a summit yet. Tap "I was there" on a year to start your count.</p>
     <div class="row"><button class="btn quiet" type="button" id="up">Climb back to the top</button></div>
     <p class="label" id="ver"></p>
   </section>
@@ -232,10 +232,12 @@ dialog::backdrop{background:#09110c}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--ink);color:var(--bone);box-shadow:2px 2px 0 var(--ink)}
 #dlg a{color:var(--bone)}
 .wsig.mine .sig path{stroke:var(--bone)}
+.stones{gap:2px}
+.stones i,.stones i:nth-child(3n){width:19px;height:14px;border-radius:0;background:var(--bone);clip-path:polygon(0 100%,36% 22%,50% 46%,68% 0,100% 100%)}
 .roll li:first-child .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.4.0"></script>
-<script src="app.js?v=1.4.0"></script>
+<script src="config.js?v=1.4.1"></script>
+<script src="app.js?v=1.4.1"></script>
 </body>
 </html>
