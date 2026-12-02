@@ -232,12 +232,15 @@ dialog::backdrop{background:#09110c}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--ink);color:var(--bone);box-shadow:2px 2px 0 var(--ink)}
 #dlg a{color:var(--bone)}
 .wsig.mine .sig path{stroke:var(--bone)}
+.roll{gap:16px}
+.roll li{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n c" "s s";gap:5px 10px;align-items:baseline}
+.roll .nm{grid-area:n}.roll .n{grid-area:c}.roll .stones{grid-area:s}
 .stones{gap:2px}
 .stones i,.stones i:nth-child(3n){width:19px;height:14px;border-radius:0;background:var(--bone);clip-path:polygon(0 100%,36% 22%,50% 46%,68% 0,100% 100%)}
 .roll li:first-child .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.4.1"></script>
-<script src="app.js?v=1.4.1"></script>
+<script src="config.js?v=1.4.2"></script>
+<script src="app.js?v=1.4.2"></script>
 </body>
 </html>
