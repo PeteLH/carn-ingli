@@ -81,9 +81,9 @@ async function update(repo,path,blank,fn,msg,token){
   }
   throw err;
 }
-var BLANK_DATA={v:1,users:{},rsvp:{},there:{},lines:[],photos:[]};
+var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},lines:[],photos:[]};
 var BLANK_ADMIN={v:1,walk:null,years:{},requestUrl:""};
-function tidyData(d){d=d||{};["users","rsvp","there"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
+function tidyData(d){d=d||{};["users","rsvp","there","sigs"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
   ["lines","photos"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
 function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";return a;}
 
@@ -323,12 +323,16 @@ function renderYears(){
           saveData(function(d){d.lines=d.lines.filter(function(x){return x.id!==l.id})},"Delete a line",msg);}});
         return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
       })):null,
-      went.length?h("p",{class:"small muted",text:"Up top: "+went.map(nameOf).sort().join(", ")}):null,
+      went.length?h("div",{class:"sigs",role:"list","aria-label":"Signed by"},went.slice().sort(function(a,b){return nameOf(a).localeCompare(nameOf(b))}).map(sigEl)):null,
       slot,
       me?h("div",{class:"row"},
         !(isHost&&ahead)?h("button",{class:"btn",type:"button","aria-pressed":String(!!iWent),text:"I was there",onclick:function(){
-          this.disabled=true;
-          saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y);if(i>-1)a.splice(i,1);else a.push(y);d.there[me.uid]=a.sort();},"I was there "+y,msg);}}):null,
+          var btn=this;
+          function tick(sig){btn.disabled=true;
+            saveData(function(d){var a=Array.isArray(d.there[me.uid])?d.there[me.uid]:[],i=a.indexOf(y);
+              if(sig){d.sigs[me.uid]=sig;if(i<0)a.push(y);}else if(i>-1)a.splice(i,1);else a.push(y);
+              d.there[me.uid]=a.sort();},"I was there "+y,msg);}
+          if(!iWent&&!S.data.sigs[me.uid])openSign(tick);else tick(null);}}):null,
         h("button",{class:"btn",type:"button",text:"Add photos",onclick:function(){file.click()}}),
         file):null,
       msg);
@@ -420,12 +424,55 @@ function renderAcct(){
   if(S.me){
     a.replaceChildren.apply(a,[h("span",{class:"label",text:S.asWalker&&realAdmin()?"Viewing as a Walker":"Signed in as "+S.me.name}),
       isAdmin()?h("button",{class:"btn",type:"button",id:"open-admin",text:"Admin",onclick:openAdmin}):null,
+      S.data.sigs[S.me.uid]?h("button",{class:"btn quiet",type:"button",id:"redo-sig",text:"Redo my signature",onclick:function(){var uid=S.me.uid;
+        openSign(function(sig){saveData(function(d){d.sigs[uid]=sig},"New signature",$("#status"))})}}):null,
       realAdmin()?h("button",{class:"btn quiet",type:"button",id:"as-walker",text:S.asWalker?"Back to Admin view":"View as Walker",onclick:function(){S.asWalker=!S.asWalker;renderAll()}}):null,
       h("button",{class:"btn quiet",type:"button",id:"sign-out",text:"Sign out",onclick:function(){signOut();renderAll()}})].filter(Boolean));
   }else{
     a.replaceChildren.apply(a,[h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}),
       S.admin.requestUrl?h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}):null].filter(Boolean));
   }
+}
+
+/* ---- signatures ---- */
+var SIG_W=300,SIG_H=120,SVGNS="http://www.w3.org/2000/svg";
+function sigPath(sig){
+  return (sig.strokes||[]).map(function(st){
+    if(!Array.isArray(st)||st.length<2)return "";
+    var d="M"+(+st[0])+" "+(+st[1]),i;
+    if(st.length===2)return d+" l0.1 0";
+    for(i=2;i+1<st.length;i+=2)d+=" L"+(+st[i])+" "+(+st[i+1]);
+    return d;}).join(" ");
+}
+function sigEl(uid){
+  var sig=S.data.sigs[uid],name=nameOf(uid);
+  if(!sig||!Array.isArray(sig.strokes)||!sig.strokes.length)return h("span",{class:"sig-name",role:"listitem",text:name});
+  var svg=document.createElementNS(SVGNS,"svg"),p=document.createElementNS(SVGNS,"path"),t=document.createElementNS(SVGNS,"title");
+  svg.setAttribute("viewBox","0 0 "+SIG_W+" "+SIG_H);svg.setAttribute("class","sig");svg.setAttribute("role","img");svg.setAttribute("aria-label",name+"'s signature");
+  t.textContent=name;p.setAttribute("d",sigPath(sig));svg.append(t,p);
+  return h("span",{role:"listitem"},svg);
+}
+function openSign(done){
+  var cv=h("canvas",{id:"sig-pad",class:"sigpad","aria-label":"Draw your signature here"}),strokes=[],cur=null,n=0,
+      msg=h("p",{class:"small err",role:"alert"}),
+      save=h("button",{class:"btn solid",type:"button",id:"sig-save",text:"Save signature"}),
+      clear=h("button",{class:"btn quiet",type:"button",text:"Clear"});
+  modal("Sign the summit",h("p",{text:"Sign once with your finger. The same signature goes on every year you were there."}),cv,msg,h("div",{class:"row"},save,clear));
+  var r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),x=cv.getContext("2d");
+  cv.width=r.width*dpr;cv.height=r.height*dpr;x.scale(dpr,dpr);x.lineCap="round";x.lineJoin="round";x.lineWidth=2.6;
+  x.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--bone").trim()||"#fff";
+  function pt(e){var b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top,b.width,b.height];}
+  function norm(p){return [Math.round(Math.max(0,Math.min(SIG_W,p[0]*SIG_W/p[2]))*10)/10,Math.round(Math.max(0,Math.min(SIG_H,p[1]*SIG_H/p[3]))*10)/10];}
+  cv.addEventListener("pointerdown",function(e){e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(z){}
+    var p=pt(e),q=norm(p);cur={last:p,pts:[q[0],q[1]]};strokes.push(cur.pts);n++;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(p[0]+0.1,p[1]);x.stroke();});
+  cv.addEventListener("pointermove",function(e){if(!cur)return;e.preventDefault();var p=pt(e),dx=p[0]-cur.last[0],dy=p[1]-cur.last[1];
+    if(dx*dx+dy*dy<6||n>1500)return;var q=norm(p);x.beginPath();x.moveTo(cur.last[0],cur.last[1]);x.lineTo(p[0],p[1]);x.stroke();cur.last=p;cur.pts.push(q[0],q[1]);n++;});
+  function up(){cur=null}
+  cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+  clear.addEventListener("click",function(){strokes=[];n=0;cur=null;x.clearRect(0,0,r.width,r.height);msg.textContent="";});
+  save.addEventListener("click",function(){
+    if(n<6){msg.textContent="Draw your signature in the box first.";return;}
+    dlg.close();done({v:1,strokes:strokes});});
 }
 
 /* ---- sign in ---- */
