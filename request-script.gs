@@ -10,7 +10,7 @@
  *  3. Copy the web app address (it ends in /exec).
  *  4. On the site: Admin > Ask to join button > paste the address > Save.
  */
-var SITE = "https://petelh.github.io/carn-ingli/";
+var SITE = "https://chepmaswalk.co.uk/";
 var MAX_PER_DAY = 20;   // spam guard
 
 function clean_(v, max) {

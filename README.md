@@ -14,7 +14,7 @@ A one-page homage to the annual walk up Carn Ingli: one timeline from the next w
 ## First-time setup
 1. Create a fine-grained key at <https://github.com/settings/personal-access-tokens/new>:
    only `carn-ingli` and `carn-ingli-data`, Repository permissions > Contents: Read and write.
-2. Open `https://petelh.github.io/carn-ingli/#setup`, paste the key, set your name and password.
+2. Open `https://chepmaswalk.co.uk/#setup`, paste the key, set your name and password.
 
 ## Letting someone in
 Admin panel > Give someone a link. Make them a key (steps are in the panel), paste it, send them the one-time link.
