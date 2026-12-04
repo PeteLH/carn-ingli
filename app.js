@@ -410,10 +410,6 @@ function renderYears(){
       isHost?walkEl:null,
       title?h("p",{class:"title",text:title}):null,
       strip,
-      ph.length>1?h("div",{class:"row"},
-        h("button",{class:"btn quiet",type:"button",text:"Previous",onclick:function(){strip.scrollBy({left:-strip.clientWidth*0.8,behavior:calm?"auto":"smooth"})}}),
-        h("button",{class:"btn quiet",type:"button",text:"Next",onclick:function(){strip.scrollBy({left:strip.clientWidth*0.8,behavior:calm?"auto":"smooth"})}}),
-        h("span",{class:"label",text:ph.length+" photos"})):null,
       ln.length?h("ul",{class:"lines"},ln.map(function(l){
         var del=null,armed=false;
         if(me&&(adm||l.by===me.uid))del=h("button",{class:"link",type:"button",text:"Delete",onclick:function(){
