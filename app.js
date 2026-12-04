@@ -447,7 +447,7 @@ function renderRoll(){
 /* ================= forms in a dialog ================= */
 var dlg=$("#dlg"),dlgIn=$("#dlg-in");
 function modal(title){
-  var kids=[].slice.call(arguments,1);
+  var kids=[].concat.apply([],[].slice.call(arguments,1)).filter(function(k){return k!=null&&k!==false});
   dlgIn.replaceChildren.apply(dlgIn,[h("h2",{id:"dlg-h",text:title})].concat(kids,
     [h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",text:"Close",onclick:function(){dlg.close()}}))]));
   if(!dlg.open)dlg.showModal();
@@ -623,7 +623,8 @@ function findUser(name){
 function openSignIn(){
   var n=field("Your name","si-name","text",{autocomplete:"username",required:true}),
       p=field("Password","si-pass","password",{autocomplete:"current-password",required:true}),
-      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Sign in"});
+      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Sign in"}),
+      askRow=h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}));
   modal("Sign in",h("form",{onsubmit:async function(e){
     e.preventDefault();msg.textContent="";busy(go,true,"Checking…");
     try{
@@ -640,7 +641,11 @@ function openSignIn(){
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
   }},n.el,p.el,msg,h("div",{class:"row"},go)),
   h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
-  S.admin.requestUrl?h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})):null);
+  askRow);
+  /* the plain copy of the settings can lag a few minutes; fetch the newest so the button shows as soon as it is switched on */
+  function showAsk(){askRow.hidden=!S.admin.requestUrl;}
+  showAsk();
+  freshJson(CFG.site,"admin.json").then(function(a){if(a){S.admin=tidyAdmin(a);showAsk();}}).catch(function(){});
 }
 
 /* ---- make an account from a key ---- */
