@@ -116,10 +116,14 @@ async function update(repo,path,blank,fn,msg,token){
   throw err||new Error("GitHub is slow to catch up. Try again in a moment.");
 }
 var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},lines:[],photos:[]};
-var BLANK_ADMIN={v:1,walk:null,years:{},requestUrl:""};
+var BLANK_ADMIN={v:1,walks:{},years:{},requestUrl:""};
 function tidyData(d){d=d||{};["users","rsvp","there","sigs","place"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
   ["lines","photos"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
-function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";return a;}
+function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";
+  if(!a.walks||typeof a.walks!=="object")a.walks={};
+  /* older files held a single date */
+  if(a.walk&&a.walk.date){var m=/^(\d{4})-/.exec(a.walk.date);if(m&&!a.walks[m[1]])a.walks[m[1]]={date:a.walk.date,time:a.walk.time||""};}
+  delete a.walk;return a;}
 
 /* ================= state ================= */
 var S={me:null,data:tidyData(null),admin:tidyAdmin(null),local:{},yearsDirty:false,loaded:false};
@@ -272,34 +276,30 @@ $("#up").addEventListener("click",function(){window.scrollTo({top:0,behavior:cal
 /* ================= next walk ================= */
 function parseDay(s){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?new Date(+m[1],+m[2]-1,+m[3]):null}
 function today(){var t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())}
-function walk(){return S.admin.walk}
-function daysTo(){var d=walk()&&parseDay(walk().date);return d?Math.round((d-today())/864e5):null}
-function hostYear(){
-  var now=new Date().getFullYear(),d=walk()&&parseDay(walk().date);
-  return d&&daysTo()>=0?d.getFullYear():now;
+/* each year's walk has a date: the one an admin set, or 1 December until they do */
+function walkOf(y){
+  var w=S.admin.walks[y];
+  if(w&&parseDay(w.date))return {year:y,date:w.date,time:/^\d\d:\d\d$/.test(w.time||"")?w.time:"",set:true};
+  return {year:y,date:y+"-12-01",time:"",set:false};
 }
+/* the next walk is the first one whose day has not arrived; from midnight on its day it is an event, and the following year's takes over */
+function walk(){
+  var t=today(),y=t.getFullYear()-1,i,w;
+  for(i=0;i<5;i++,y++){w=walkOf(y);if(parseDay(w.date)>t)return w;}
+  return w;
+}
+function daysTo(){return Math.round((parseDay(walk().date)-today())/864e5)}
+function hostYear(){return walk().year}
+function isWalkDay(y){return walkOf(y).date===dayStamp()}
 function renderWalk(){
-  var w=walk(),d=w&&parseDay(w.date),count=$("#count"),who=$("#who");
-  if(d&&d.getFullYear()<hostYear())d=null;
+  var w=walk(),d=parseDay(w.date),count=$("#count"),who=$("#who"),days=daysTo();
   count.replaceChildren();who.replaceChildren();
-  if(!d){
-    count.append(h("span",{text:"Date to be decided"}));
-    $("#when").textContent="";$("#meet").textContent="Start @ The Llwyn";
-    $("#rsvp").hidden=true;return;
-  }
-  var days=daysTo();
-  if(days>1)count.append(h("b",{text:days}),h("span",{text:"days to go"}));
-  else if(days===1)count.append(h("b",{text:"1"}),h("span",{text:"day to go"}));
-  else if(days===0)count.append(h("span",{text:"Today. Boots on."}));
-  else count.append(h("span",{text:"Done for this year"}));
-  var time=w.time&&/^\d\d:\d\d$/.test(w.time)?w.time:"";
-  $("#when").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
-  $("#meet").textContent=days<0?"":(time?time+" · ":"")+"Start @ The Llwyn";
-  
+  count.append(h("b",{text:days}),h("span",{text:days===1?"day to go":"days to go"}));
+  $("#when").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})+(d.getFullYear()!==w.year||d.getFullYear()!==today().getFullYear()?" "+d.getFullYear():"");
+  $("#meet").textContent=(w.set?"":"Date to be confirmed \u00b7 ")+(w.time?w.time+" \u00b7 ":"")+"Start @ The Llwyn";
   var mine=S.me&&S.data.rsvp[S.me.uid]&&S.data.rsvp[S.me.uid].for===w.date?S.data.rsvp[S.me.uid].status:null;
-  $("#rsvp").hidden=!(S.me&&days>=0);
+  $("#rsvp").hidden=!S.me;
   document.querySelectorAll("[data-rsvp]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.rsvp===mine))});
-  if(days<0)return;
   var g={in:[],maybe:[],out:[]},k,r;
   for(k in S.data.rsvp){r=S.data.rsvp[k];if(r&&r.for===w.date&&g[r.status])g[r.status].push(nameOf(k));}
   [["in","In"],["maybe","Maybe"],["out","Can't make it"]].forEach(function(p){
@@ -319,7 +319,7 @@ async function saveAdmin(fn,msg,el){
 }
 document.querySelectorAll("[data-rsvp]").forEach(function(b){
   b.addEventListener("click",function(){
-    if(!S.me||!walk())return;
+    if(!S.me)return;
     var uid=S.me.uid,date=walk().date,st=b.dataset.rsvp,clear=b.getAttribute("aria-pressed")==="true";
     b.disabled=true;
     saveData(function(d){if(clear)delete d.rsvp[uid];else d.rsvp[uid]={status:st,for:date,at:Date.now()};},
@@ -327,7 +327,13 @@ document.querySelectorAll("[data-rsvp]").forEach(function(b){
   });
 });
 function openWalkForm(){
-  var w=walk()||{};$("#walk-date").value=w.date||"";$("#walk-time").value=w.time||"";
+  var w=walk(),n=walkOf(w.year+1);
+  $("#walk-l1").textContent=w.year+" walk";$("#walk-l2").textContent=(w.year+1)+" walk (optional)";
+  $("#walk-date").value=w.set?w.date:"";$("#walk-time").value=w.set?w.time:"";
+  $("#walk-date2").value=n.set?n.date:"";$("#walk-time2").value=n.set?n.time:"";
+  $("#walk-note").textContent=(w.set?"":"No date set yet, so the countdown is running to 1 December. ")+
+    "From midnight on the day, the walk opens for \"I was there\" and photos, and the "+(w.year+1)+" countdown starts. If you leave "+(w.year+1)+" blank it counts down to 1 December "+(w.year+1)+". Changing a date clears the replies for that walk.";
+  $("#walk-form").dataset.year=w.year;
   $("#walk-form").hidden=false;go("y"+hostYear());
   setTimeout(function(){try{$("#walk-date").focus({preventScroll:true})}catch(e){}},calm?0:450);
 }
@@ -335,8 +341,11 @@ function closeWalkForm(){$("#walk-form").hidden=true;if(document.activeElement)d
 $("#walk-cancel").addEventListener("click",closeWalkForm);
 $("#walk-form").addEventListener("submit",function(ev){
   ev.preventDefault();
-  var v=$("#walk-date").value,t=$("#walk-time").value||"";if(!parseDay(v))return;
-  saveAdmin(function(a){a.walk={date:v,time:t}},"Set the walk date",$("#meet")).then(function(ok){if(ok)closeWalkForm()});
+  var v=$("#walk-date").value,t=$("#walk-time").value||"",v2=$("#walk-date2").value,t2=$("#walk-time2").value||"",d=parseDay(v);if(!d)return;
+  if(v2&&parseDay(v2)<=d){$("#walk-note").textContent="The following year's walk has to come after this one.";return;}
+  /* the walk being edited; a date in an earlier calendar year belongs to that year's walk */
+  var y=Math.min(+this.dataset.year||hostYear(),d.getFullYear());
+  saveAdmin(function(a){a.walks[y]={date:v,time:t};if(parseDay(v2))a.walks[y+1]={date:v2,time:t2};else delete a.walks[y+1];},"Set the walk dates",$("#meet")).then(function(ok){if(ok)closeWalkForm()});
 });
 
 /* ================= the years ================= */
@@ -345,12 +354,12 @@ function linesOf(y){return S.data.lines.filter(function(l){return l.year===y}).s
 function wentOf(y){var a=[],k;for(k in S.data.there)if(Array.isArray(S.data.there[k])&&S.data.there[k].indexOf(y)>-1)a.push(k);return a}
 function yearList(){
   var now=new Date().getFullYear(),set={},y,k;
-  for(y=FIRST;y<=now;y++)set[y]=1;
+  var host=hostYear();
+  for(y=FIRST;y<=host;y++)set[y]=1;
   S.data.photos.forEach(function(p){if(p.year)set[p.year]=1});
   S.data.lines.forEach(function(l){if(l.year)set[l.year]=1});
   for(k in S.data.there)(S.data.there[k]||[]).forEach(function(v){set[v]=1});
-  set[hostYear()]=1;
-  return Object.keys(set).map(Number).filter(function(v){return v>1900&&v<2200}).sort(function(a,b){return b-a});
+  return Object.keys(set).map(Number).filter(function(v){return v>1900&&v<=host}).sort(function(a,b){return b-a});
 }
 function photoSrc(p){return S.local[p.id]||rawUrl(CFG.data,p.file)}
 function renderYears(){
@@ -358,12 +367,12 @@ function renderYears(){
   if(M&&M.live){S.yearsDirty=true;return;}
   if(box.contains(ae)&&ae.tagName==="INPUT"&&ae.type!=="file"&&ae.type!=="range"){S.yearsDirty=true;return;}
   var keep={};box.querySelectorAll(".strip").forEach(function(s){keep[s.dataset.y]=s.scrollLeft});
-  var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),dt=daysTo(),ahead=dt===null||dt>=0||(parseDay(walk().date).getFullYear()<host);
+  var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),dt=daysTo(),ahead=true;
   var me=S.me,adm=isAdmin();
   box.replaceChildren.apply(box,yearList().map(function(y){
     var ph=photosOf(y),ln=linesOf(y),went=wentOf(y),title=(S.admin.years[y]&&S.admin.years[y].note)||"",msg=h("p",{class:"small muted",role:"status"});
     var iWent=me&&went.indexOf(me.uid)>-1,ago=now-y;
-    var isHost=y===host,tag=isHost&&ahead?"Next walk":y===FIRST?"Where it started":ago===0?"This year":ago===1?"Last year":ago>1?ago+" years ago":"";
+    var isHost=y===host,tag=isHost&&ahead?"Next walk":isWalkDay(y)?"Today":y===FIRST?"Where it started":ago===0?"This year":ago===1?"Last year":ago>1?ago+" years ago":"";
     var strip=ph.length?h("div",{class:"strip","data-y":y,tabindex:"0",role:"group","aria-label":"Photos from "+y,
         onkeydown:function(e){if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();this.scrollBy({left:(e.key==="ArrowRight"?1:-1)*this.clientWidth*0.8,behavior:calm?"auto":"smooth"});}}},
       ph.map(function(p,i){
@@ -496,8 +505,8 @@ $("#lb-del").addEventListener("click",async function(){
 /* ================= roll of honour ================= */
 /* walks that have happened: every year on the timeline except one still to come */
 function walksSoFar(){
-  var host=hostYear(),dt=daysTo(),ahead=dt===null||dt>=0||(parseDay(walk().date).getFullYear()<host);
-  return yearList().filter(function(y){return !(y===host&&ahead)}).length;
+  var host=hostYear();
+  return yearList().filter(function(y){return y<host}).length;
 }
 function renderRoll(){
   var rows=[],k,n,seen={};
@@ -556,12 +565,12 @@ function openFinish(){
 /* one button, everything else behind it */
 function openMenu(){
   if(!S.me)return;
-  var uid=S.me.uid,d=daysTo(),hasDate=d!==null&&d>=0;
+  var uid=S.me.uid;
   function item(id,text,fn,cls){return h("button",{class:"btn"+(cls?" "+cls:""),type:"button",id:id,text:text,onclick:fn});}
   modal(S.me.name,
     h("p",{class:"label",text:realAdmin()?"Admin":"Walker"}),
     h("div",{class:"menu"},
-      isAdmin()?item("set-date",hasDate?"Change the walk date":"Set the walk date",function(){dlg.close();openWalkForm();}):null,
+      isAdmin()?item("set-date","Walk dates",function(){dlg.close();openWalkForm();}):null,
       isAdmin()?item("open-admin","People and links",openAdmin):null,
       realAdmin()?item("as-walker",S.asWalker?"Back to Admin view":"View as a Walker",function(){S.asWalker=!S.asWalker;dlg.close();renderAll();}):null,
       S.data.sigs[uid]?item("redo-sig","Redo my signature",function(){
@@ -995,6 +1004,9 @@ function route(){
 }
 load().then(route).then(function(){return checkLetterbox(false)}).then(function(sw){if(sw)return load()}).catch(function(){}).then(noteSeen);
 window.addEventListener("hashchange",route);
+/* notice midnight: the walk becomes an event and the next countdown starts without a reload */
+var shownDay=dayStamp();
+setInterval(function(){if(dayStamp()!==shownDay){shownDay=dayStamp();renderAll();}},60000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!dlg.open)load()});
 setInterval(function(){if(!document.hidden&&!dlg.open&&!$("#lb").open)load()},120000);
 var ver=$("#ver");if(ver)ver.textContent="v"+CFG.version;

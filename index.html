@@ -83,12 +83,18 @@ form label{display:flex;flex-direction:column;gap:4px}
     </div>
     <div class="who small" id="who"></div>
     <form id="walk-form" hidden>
+      <p class="label" id="walk-l1">This walk</p>
       <div class="row">
         <label style="flex:1 1 150px"><span class="label">Date</span><input type="date" id="walk-date" required></label>
         <label style="flex:1 1 110px"><span class="label">Set off at</span><input type="time" id="walk-time"></label>
       </div>
-      <div class="row"><button class="btn solid" type="submit">Save the date</button><button class="btn quiet" type="button" id="walk-cancel">Cancel</button></div>
-      <p class="small muted">Changing the date clears everyone's replies.</p>
+      <p class="label" id="walk-l2">Next year's walk (optional)</p>
+      <div class="row">
+        <label style="flex:1 1 150px"><span class="label">Date</span><input type="date" id="walk-date2"></label>
+        <label style="flex:1 1 110px"><span class="label">Set off at</span><input type="time" id="walk-time2"></label>
+      </div>
+      <div class="row"><button class="btn solid" type="submit">Save dates</button><button class="btn quiet" type="button" id="walk-cancel">Cancel</button></div>
+      <p class="small muted" id="walk-note"></p>
     </form>
   </div>
   </div>
@@ -256,7 +262,7 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.6.3"></script>
-<script src="app.js?v=1.6.3"></script>
+<script src="config.js?v=1.7.0"></script>
+<script src="app.js?v=1.7.0"></script>
 </body>
 </html>
