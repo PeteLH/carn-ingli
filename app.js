@@ -36,6 +36,25 @@ async function unseal(secret,box){
   var pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},k,unb64(box.ct));
   return JSON.parse(td.decode(pt));
 }
+/* ---- letterbox: anyone can post a key in, only the account's own devices can take it out ---- */
+var EC={name:"ECDH",namedCurve:"P-256"};
+async function newPair(){
+  var kp=await crypto.subtle.generateKey(EC,true,["deriveKey"]);
+  return {pub:await crypto.subtle.exportKey("jwk",kp.publicKey),priv:await crypto.subtle.exportKey("jwk",kp.privateKey)};
+}
+async function postTo(pubJwk,obj){
+  var pub=await crypto.subtle.importKey("jwk",pubJwk,EC,false,[]);
+  var eph=await crypto.subtle.generateKey(EC,true,["deriveKey"]);
+  var k=await crypto.subtle.deriveKey({name:"ECDH",public:pub},eph.privateKey,{name:"AES-GCM",length:256},false,["encrypt"]);
+  var iv=rand(12),ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,te.encode(JSON.stringify(obj)));
+  return {epk:await crypto.subtle.exportKey("jwk",eph.publicKey),iv:b64(iv),ct:b64(ct),at:Date.now()};
+}
+async function takeFrom(privJwk,box){
+  var priv=await crypto.subtle.importKey("jwk",privJwk,EC,false,["deriveKey"]);
+  var epk=await crypto.subtle.importKey("jwk",box.epk,EC,false,[]);
+  var k=await crypto.subtle.deriveKey({name:"ECDH",public:epk},priv,{name:"AES-GCM",length:256},false,["decrypt"]);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},k,unb64(box.ct))));
+}
 var LINK_DAYS=30;
 function linkExpiry(box){var m=+(box&&box.made)||0;return m?m+LINK_DAYS*864e5:0;}
 function niceDay(ms){return new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});}
@@ -117,6 +136,32 @@ function say(el,e){
   if(el)el.textContent=m;
 }
 
+function keyWorks(token){return api("GET",repoPath(CFG.data)+"/contents/data.json?ref=main&t="+Date.now(),null,token).then(function(){return true},function(e){if(e.status===401)return false;throw e;});}
+async function writeUserFile(uid,name,password,token,priv,pub){
+  var box=await seal(password,{token:token,priv:priv},PW_ITER);box.pub=pub;
+  var old=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main&t="+Date.now(),null,token).catch(function(){return null});
+  await putFile(CFG.data,"users/"+uid+".json",te.encode(JSON.stringify(box)),old&&old.sha,"Sign-in for "+name,token);
+}
+async function dropLetter(uid,token){
+  try{var f=await api("GET",repoPath(CFG.data)+"/contents/keys/"+uid+".json?ref=main&t="+Date.now(),null,token);
+    await api("DELETE",repoPath(CFG.data)+"/contents/keys/"+uid+".json",{message:"Key collected",sha:f.sha,branch:"main"},token);}catch(e){}
+}
+/* has an admin posted this account a replacement key? returns the letter if it holds a working key */
+async function readLetter(uid,priv){
+  if(!priv)return null;
+  var box=await freshJson(CFG.data,"keys/"+uid+".json").catch(function(){return null});
+  if(!box||!box.ct)return null;
+  var sec;try{sec=await takeFrom(priv,box);}catch(e){return null;}
+  if(!sec||!sec.token)return null;
+  return {token:sec.token,level:sec.level,at:+box.at||0};
+}
+async function checkLetterbox(force){
+  if(!S.me||!S.me.priv)return false;
+  var l=await readLetter(S.me.uid,S.me.priv);
+  if(!l||l.token===S.me.token||(!force&&S.me.keyAt&&l.at<=S.me.keyAt))return false;
+  if(!(await keyWorks(l.token).catch(function(){return false})))return false;
+  S.me.token=l.token;S.me.keyAt=l.at;if(l.level==="admin"||l.level==="walker")S.me.level=l.level;remember();return true;
+}
 async function load(){
   var tok=S.me&&S.me.token,d,a;
   try{
@@ -124,12 +169,15 @@ async function load(){
       try{var fd=await getFile(CFG.data,"data.json",tok);
         if(isStale(CFG.data,"data.json",fd.sha)){setTimeout(load,4000);return;}
         d=fd.data;}
-      catch(e){if(e.status===401){signOut("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");return load();}throw e;}
+      catch(e){if(e.status===401){
+          if(await checkLetterbox(true).catch(function(){return false}))return load();
+          signOut("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");return load();}throw e;}
     }else d=await rawJson(CFG.data,"data.json");
     a=realAdmin()?(await getFile(CFG.site,"admin.json",tok).catch(function(){return {data:null}})).data:null;
     if(!a)a=await rawJson(CFG.site,"admin.json");
     S.data=tidyData(d);S.admin=tidyAdmin(a);S.loaded=true;
     if(S.me&&S.data.users[S.me.uid]&&S.data.users[S.me.uid].removed){signOut("You've been removed from the walk's list.");}
+    if(S.me&&S.data.users[S.me.uid]){var lv=S.data.users[S.me.uid].level==="admin"?"admin":"walker";if(lv!==S.me.level){S.me.level=lv;remember();}}
     $("#status").textContent=S.notice||"";$("#status").hidden=!S.notice;
   }catch(e){
     $("#status").hidden=false;$("#status").textContent=S.loaded?"Couldn't refresh just now. What you see may be out of date.":"Couldn't load the photos and plans. Check your signal and reload.";
@@ -464,11 +512,29 @@ function busy(btn,on,text){btn.disabled=on;if(text)btn.textContent=text;}
 function renderAcct(){
   var a=$("#acct");
   if(S.me){
-    a.replaceChildren.apply(a,[S.asWalker&&realAdmin()?h("span",{class:"label",text:"Viewing as a Walker"}):null,
+    a.replaceChildren.apply(a,[!S.me.priv?h("button",{class:"link",type:"button",id:"finish-setup",text:"One-off update: confirm your password",onclick:openFinish}):null,
+      S.asWalker&&realAdmin()?h("span",{class:"label",text:"Viewing as a Walker"}):null,
       h("button",{class:"btn",type:"button",id:"open-menu","aria-label":"Signed in as "+S.me.name+". Open menu",text:S.me.name,onclick:openMenu})].filter(Boolean));
   }else{
     a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Join / Sign in",onclick:openSignIn}));
   }
+}
+function openFinish(){
+  if(!S.me)return;
+  var p=field("Your password","fs-pass","password",{autocomplete:"current-password",required:true}),
+      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid wide",type:"submit",text:"Confirm"});
+  modal("One-off update",h("p",{text:"Confirm your password to finish setting up your account. You only do this once, and you stay signed in."}),
+    h("form",{onsubmit:async function(e){
+      e.preventDefault();msg.textContent="";busy(go,true,"Checking\u2026");
+      try{
+        var me=S.me,box=await freshJson(CFG.data,"users/"+me.uid+".json"),sec;
+        if(!box)throw new Error("Your account is waiting for a new link from an admin.");
+        try{sec=await unseal(p.inp.value,box);}catch(x){throw new Error("That password isn't right.");}
+        var priv=sec.priv,pub=box.pub;
+        if(!priv||!pub){var pair=await newPair();priv=pair.priv;pub=pair.pub;await writeUserFile(me.uid,me.name,p.inp.value,me.token,priv,pub);}
+        S.me.priv=priv;remember();dlg.close();renderAcct();
+      }catch(x){say(msg,x);busy(go,false,"Confirm");}
+    }},p.el,msg,go));
 }
 /* one button, everything else behind it */
 function openMenu(){
@@ -641,9 +707,14 @@ function openSignIn(){
       var box=await freshJson(CFG.data,"users/"+uid+".json");
       if(!box)throw new Error("That account is waiting for a new link from an admin.");
       var sec;try{sec=await unseal(p.inp.value,box);}catch(x){throw new Error("That password isn't right.");}
-      try{await api("GET",repoPath(CFG.data)+"/contents/data.json?ref=main",null,sec.token);}
-      catch(x){if(x.status===401)throw new Error("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");throw x;}
-      S.me={uid:uid,name:S.data.users[uid].name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:sec.token};
+      var token=sec.token,priv=sec.priv,pub=box.pub,name=S.data.users[uid].name,letter=await readLetter(uid,priv),keyAt=0,reseal=false;
+      if(letter&&letter.token!==token&&await keyWorks(letter.token)){token=letter.token;keyAt=letter.at;reseal=true;}
+      else if(!(await keyWorks(token)))throw new Error("Your sign-in key has expired or been cancelled. Ask an admin for a new link.");
+      /* older accounts: fit the letterbox now that we have the password */
+      if(!priv||!pub){var pair=await newPair();priv=pair.priv;pub=pair.pub;reseal=true;}
+      /* the letter stays in the box so this person's other devices can still collect it */
+      if(reseal){try{await writeUserFile(uid,name,p.inp.value,token,priv,pub);}catch(z){}}
+      S.me={uid:uid,name:name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:token,priv:priv,keyAt:keyAt};
       S.notice="";remember();dlg.close();await load();
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
   }},n.el,p.el,msg,go),note);
@@ -655,13 +726,12 @@ function openSignIn(){
 
 /* ---- make an account from a key ---- */
 async function makeAccount(token,level,name,password,adoptUid){
-  var uid=adoptUid||hex(rand(5));
-  var box=await seal(password,{token:token},PW_ITER);
-  var old=await getFile(CFG.data,"users/"+uid+".json",token).catch(function(){return {sha:null}});
-  await putFile(CFG.data,"users/"+uid+".json",te.encode(JSON.stringify(box)),old.sha,"Sign-in for "+name,token);
+  var uid=adoptUid||hex(rand(5)),pair=await newPair();
+  await writeUserFile(uid,name,password,token,pair.priv,pair.pub);
+  if(adoptUid)await dropLetter(uid,token);
   S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){tidyData(d);
     d.users[uid]={name:name,level:level,since:(d.users[uid]&&d.users[uid].since)||Date.now()};},"Add "+name,token));
-  S.me={uid:uid,name:name,level:level,token:token};S.notice="";remember();
+  S.me={uid:uid,name:name,level:level,token:token,priv:pair.priv};S.notice="";remember();
 }
 function accountFields(prefix){
   var n=field("Your name, as the others know you",prefix+"-name","text",{autocomplete:"username",required:true,maxlength:"30"}),
@@ -757,14 +827,28 @@ function openRequest(){
 }
 
 /* ---- admin panel ---- */
-var KEY_URL="https://github.com/settings/personal-access-tokens/new";
+var KEY_URL="https://github.com/settings/personal-access-tokens/new",KEYS_URL="https://github.com/settings/personal-access-tokens";
+/* GitHub's new-key form, filled in as far as GitHub allows */
+function keyUrl(name,level){
+  return KEY_URL+"?name="+encodeURIComponent(("Chepmas "+(name||"walker")).slice(0,40))+
+    "&description="+encodeURIComponent("Chepmas Walk site. "+(level==="admin"?"Admin":"Walker")+" key for "+(name||"a walker")+".")+
+    "&target_name="+encodeURIComponent(CFG.owner)+"&expires_in=none&contents=write";
+}
+function keySteps(level){
+  return h("ol",{class:"small"},
+    h("li",{text:"On GitHub, set Repository access to \"Only select repositories\" and pick "+(level==="admin"?CFG.data+" and "+CFG.site:CFG.data)+"."}),
+    h("li",{text:"Check Expiration says \"No expiration\" and Contents says \"Read and write\"."}),
+    h("li",{text:"Generate the key, copy it, and paste it below."}));
+}
 async function openAdmin(){
   if(!isAdmin())return;
   var tok=S.me.token,site=location.origin+location.pathname;
   /* invite */
   var lab=field("Their name","ad-for","text",{maxlength:"30",required:true}),
-      key=field("Their new key from GitHub","ad-key","password",{autocomplete:"off",required:true}),
-      lvl=h("select",{id:"ad-level","aria-label":"Level"},h("option",{value:"walker",text:"Walker: can post"}),h("option",{value:"admin",text:"Admin: can also set the date, name years, manage people"})),
+      key=field("Paste their new key","ad-key","password",{autocomplete:"off",required:true}),
+      lvl=h("select",{id:"ad-level","aria-label":"Level"},h("option",{value:"walker",text:"Walker: can post"}),h("option",{value:"admin",text:"Admin: can also set the date and manage people"})),
+      steps=h("div",{},keySteps("walker")),
+      mkKey=h("button",{class:"btn",type:"button",id:"ad-mkkey",text:"Make their key on GitHub",onclick:function(){window.open(keyUrl(lab.inp.value.trim(),lvl.value),"_blank","noopener");}}),
       out=h("div",{}),imsg=h("p",{class:"small err",role:"alert"}),mk=h("button",{class:"btn solid",type:"submit",text:"Make one-time link"});
   var inviteForm=h("form",{onsubmit:async function(e){
     e.preventDefault();imsg.textContent="";busy(mk,true,"Making link…");
@@ -785,7 +869,8 @@ async function openAdmin(){
       out.replaceChildren(h("p",{text:"Send this to "+who+" privately."}),h("p",{class:"linkbox",id:"ad-msg","data-link":link,style:"white-space:pre-wrap",text:text}),h("div",{class:"row"},cp,cl));
       key.inp.value="";lab.inp.value="";busy(mk,false,"Make one-time link");listPending();
     }catch(x){say(imsg,x);busy(mk,false,"Make one-time link");}
-  }},lab.el,key.el,h("label",{},h("span",{class:"label",text:"Level"}),lvl),imsg,h("div",{class:"row"},mk));
+  }},lab.el,h("label",{},h("span",{class:"label",text:"Level"}),lvl),h("div",{class:"row"},mkKey),steps,key.el,imsg,h("div",{class:"row"},mk));
+  lvl.addEventListener("change",function(){steps.replaceChildren(keySteps(lvl.value))});
   /* pending links */
   var pend=h("ul",{class:"people",id:"ad-pending"});
   async function listPending(){
@@ -807,20 +892,59 @@ async function openAdmin(){
   function listPeople(){
     var ids=Object.keys(S.data.users).filter(function(k){return !S.data.users[k].removed});
     people.replaceChildren.apply(people,ids.map(function(uid){
-      var u=S.data.users[uid],self=uid===S.me.uid,armed=false;
-      return h("li",{},h("span",{},h("b",{text:u.name})," · "+(u.level==="admin"?"Admin":"Walker")+(u.reset?" · waiting for new link":"")),
-        self?h("span",{class:"label",text:"You"}):h("span",{class:"row"},
-          h("button",{class:"btn quiet",type:"button",text:"Reset sign-in",onclick:async function(){this.disabled=true;
-            try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
-              if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Reset sign-in",sha:f.sha,branch:"main"},tok);
-              S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].reset=true},"Reset sign-in for "+u.name,tok));
-            }catch(x){say(pmsg,x);}listPeople();renderAll();}}),
-          h("button",{class:"btn quiet",type:"button",text:"Remove",onclick:async function(){
-            if(!armed){armed=true;this.textContent="Remove "+u.name+"?";return;}this.disabled=true;
-            try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
-              if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Remove sign-in",sha:f.sha,branch:"main"},tok);
-              S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].removed=true},"Remove "+u.name,tok));
-            }catch(x){say(pmsg,x);}listPeople();renderAll();}})));
+      var u=S.data.users[uid],self=uid===S.me.uid,armed=false,body=h("div",{class:"acct-body"}),opened=false;
+      var det=h("details",{class:"acct",id:"acct-"+uid},
+        h("summary",{},h("b",{text:u.name})," · "+(u.level==="admin"?"Admin":"Walker")+(self?" · you":"")+(u.reset?" · waiting for new link":"")),body);
+      det.addEventListener("toggle",async function(){
+        if(!det.open||opened)return;opened=true;
+        body.replaceChildren(h("p",{class:"small muted",text:"Loading…"}));
+        var file=await getFile(CFG.data,"users/"+uid+".json",tok).catch(function(){return {data:null}}),pub=file.data&&file.data.pub;
+        var state=u.reset||!file.data?"Waiting for them to use a new link.":pub?"Ready. You can swap their key without them noticing.":"They need to confirm their password once before you can swap their key. The site asks them on their next visit.";
+        /* replace key */
+        var nk=field("Paste their new key","rk-key-"+uid,"password",{autocomplete:"off",required:true}),
+            nl=h("select",{id:"rk-level-"+uid,"aria-label":"Level"},h("option",{value:"walker",text:"Walker"}),h("option",{value:"admin",text:"Admin"})),
+            rmsg=h("p",{class:"small",role:"status"}),rgo=h("button",{class:"btn solid",type:"submit",text:"Replace key"}),
+            rsteps=h("div",{},keySteps(u.level==="admin"?"admin":"walker"));
+        nl.value=u.level==="admin"?"admin":"walker";
+        nl.addEventListener("change",function(){rsteps.replaceChildren(keySteps(nl.value))});
+        var swap=pub?h("form",{onsubmit:async function(e){
+          e.preventDefault();rmsg.className="small err";rmsg.textContent="";busy(rgo,true,"Replacing…");
+          try{
+            var t=nk.inp.value.trim();
+            if(!(await keyWorks(t)))throw new Error("GitHub didn't accept that key. Check you copied all of it.");
+            var letter=await postTo(pub,{token:t,level:nl.value});
+            var old=await api("GET",repoPath(CFG.data)+"/contents/keys/"+uid+".json?ref=main&t="+Date.now(),null,tok).catch(function(){return null});
+            await putFile(CFG.data,"keys/"+uid+".json",te.encode(JSON.stringify(letter)),old&&old.sha,"New key for "+u.name,tok);
+            if(nl.value!==(u.level==="admin"?"admin":"walker")){
+              S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].level=nl.value},"Set "+u.name+" to "+nl.value,tok));u=S.data.users[uid];}
+            nk.inp.value="";rmsg.className="small";
+            rmsg.textContent="Done. "+(self?"This device":u.name+"'s devices")+" will switch to the new key on the next visit. Then delete the old key on GitHub.";
+            if(self)await checkLetterbox(true);
+            busy(rgo,false,"Replace key");renderAll();
+          }catch(x){say(rmsg,x);busy(rgo,false,"Replace key");}
+        }},h("label",{},h("span",{class:"label",text:"Level"}),nl),
+          h("div",{class:"row"},h("button",{class:"btn",type:"button",text:"Make their key on GitHub",onclick:function(){window.open(keyUrl(u.name,nl.value),"_blank","noopener")}})),
+          rsteps,nk.el,rmsg,h("div",{class:"row"},rgo)):null;
+        var after=h("p",{class:"small",role:"status"});
+        body.replaceChildren.apply(body,[h("p",{class:"small muted",text:state}),
+          swap?h("h4",{class:"label",text:"Replace key or change level"}):null,swap,
+          self?null:h("div",{class:"row"},
+            h("button",{class:"btn quiet",type:"button",text:"Reset sign-in",onclick:async function(){this.disabled=true;
+              try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
+                if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Reset sign-in",sha:f.sha,branch:"main"},tok);
+                S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].reset=true},"Reset sign-in for "+u.name,tok));
+              }catch(x){say(pmsg,x);}listPeople();renderAll();}}),
+            h("button",{class:"btn quiet",type:"button",text:"Cut off",onclick:async function(){
+              if(!armed){armed=true;this.textContent="Cut off "+u.name+"?";return;}this.disabled=true;
+              try{var f=await api("GET",repoPath(CFG.data)+"/contents/users/"+uid+".json?ref=main",null,tok).catch(function(){return null});
+                if(f)await api("DELETE",repoPath(CFG.data)+"/contents/users/"+uid+".json",{message:"Remove sign-in",sha:f.sha,branch:"main"},tok);
+                await dropLetter(uid,tok);
+                S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){if(d.users[uid])d.users[uid].removed=true},"Remove "+u.name,tok));
+                pmsg.className="small";pmsg.replaceChildren(u.name+" is off the site. To finish, delete their key on GitHub: ",h("a",{href:KEYS_URL,target:"_blank",rel:"noopener",text:"open your keys"}),".");
+              }catch(x){say(pmsg,x);}listPeople();renderAll();}})),
+          after].filter(Boolean));
+      });
+      return h("li",{},det);
     }));
   }
   /* request form address */
@@ -833,15 +957,10 @@ async function openAdmin(){
 
   modal("Admin",
     h("h3",{text:"Give someone a link"}),
-    h("ol",{class:"small"},
-      h("li",{},"Open ",h("a",{href:KEY_URL,target:"_blank",rel:"noopener",text:"GitHub's new key page"}),". Name it after the person."),
-      h("li",{text:"Repository access: Only select repositories. Walker: carn-ingli-data. Admin: carn-ingli-data and carn-ingli."}),
-      h("li",{text:"Permissions: Contents, Read and write. Generate, then copy the key."}),
-      h("li",{text:"Paste it below and make their link."})),
     inviteForm,out,
     h("h3",{text:"Unused links"}),pend,
     h("h3",{text:"People"}),people,pmsg,
-    h("p",{class:"small muted",text:"Remove takes someone off the list. To fully cut them off, also delete their key on GitHub (Settings, Developer settings, Personal access tokens)."}),
+    h("p",{class:"small muted",text:"Tap a name to manage that account."}),
     h("h3",{text:"Ask to join button"}),reqForm);
   listPeople();listPending();
 }
@@ -855,7 +974,7 @@ function route(){
   if(location.hash==="#setup")return openSetup();
   if(location.hash==="#admin"&&isAdmin())return openAdmin();
 }
-load().then(route);
+load().then(route).then(function(){return checkLetterbox(false)}).then(function(sw){if(sw)load()}).catch(function(){});
 window.addEventListener("hashchange",route);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!dlg.open)load()});
 setInterval(function(){if(!document.hidden&&!dlg.open&&!$("#lb").open)load()},120000);
