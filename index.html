@@ -178,15 +178,22 @@ dialog::backdrop{background:#09110c}
 .lb .cap{flex:1 1 100%}
 .lb select{min-height:44px;background:#09110c;color:#f1eadb;border:1.5px solid #55615f;border-radius:8px;padding:6px 10px;font:inherit}
 .lb #lb-move{flex:1 1 100%}
+.lb{position:relative}
+.lb-x{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;z-index:2;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(9,17,12,.6);color:#f1eadb;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lb figure{display:flex;padding:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.lb figure::-webkit-scrollbar{display:none}
+.lb .pic{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;padding:8px}
+.lb .pic img{width:100%;height:100%;object-fit:contain}
 </style>
 <dialog id="lb" aria-label="Photo">
   <div class="lb">
-    <figure><img id="lb-img" alt=""></figure>
+    <button class="lb-x" type="button" id="lb-x" aria-label="Close photo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <figure id="lb-strip" aria-live="polite"></figure>
     <div class="bar">
       <p class="cap label" id="lb-cap"></p>
       <div class="row"><button class="btn" type="button" id="lb-prev">Previous</button><button class="btn" type="button" id="lb-next">Next</button></div>
       <label class="row" id="lb-move" hidden><span class="label">Move to year</span><select id="lb-year"></select></label>
-      <div class="row"><button class="btn quiet" type="button" id="lb-del" hidden>Delete photo</button><button class="btn" type="button" id="lb-close">Close</button></div>
+      <div class="row"><button class="btn quiet" type="button" id="lb-del" hidden>Delete photo</button></div>
     </div>
   </div>
 </dialog>
@@ -234,7 +241,8 @@ dialog::backdrop{background:#09110c}
 .btn.solid{background:var(--gorse);border-color:var(--ink);color:var(--bone)}
 .btn.quiet{background:transparent;color:var(--bone);border-color:var(--bone);box-shadow:none}
 .btn[aria-pressed="true"]{background:var(--gorse);border-color:var(--ink);color:var(--bone)}
-.lb .btn{background:transparent;box-shadow:none}
+.lb .btn{background:transparent;box-shadow:none;color:var(--bone);border-color:var(--bone)}
+.lb .btn:disabled{opacity:.3}
 .count{align-items:center;gap:16px;flex-wrap:nowrap;margin-top:10px}
 .count b{font-size:clamp(84px,25vw,150px);line-height:.86;color:var(--gorse);-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;padding:0 5px}
 .count b+span{font-size:clamp(28px,8vw,44px);line-height:.92;max-width:2.7em}
@@ -277,8 +285,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.11.0"></script>
-<script src="app.js?v=1.11.0"></script>
+<script src="config.js?v=1.12.0"></script>
+<script src="app.js?v=1.12.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}

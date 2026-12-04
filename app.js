@@ -476,11 +476,20 @@ async function upload(y,files,msg){
 }
 
 /* ================= photo viewer ================= */
-var LB={y:0,i:0,armed:false};
-function showLb(){
+var LB={y:0,i:0,armed:false,sig:""},strip=$("#lb-strip"),lbScroll;
+function lbSlides(ph){
+  var sig=LB.y+":"+ph.map(function(p){return p.id}).join(",");
+  if(sig===LB.sig)return;LB.sig=sig;
+  strip.replaceChildren.apply(strip,ph.map(function(p,i){
+    return h("div",{class:"pic"},h("img",{src:photoSrc(p),alt:"Carn Ingli walk, "+LB.y+", photo "+(i+1)+" of "+ph.length,loading:Math.abs(i-LB.i)<2?"eager":"lazy",decoding:"async"}));}));
+}
+function lbGo(smooth){strip.scrollTo({left:LB.i*strip.clientWidth,behavior:smooth&&!calm?"smooth":"auto"});}
+function showLb(smooth){
   var ph=photosOf(LB.y);if(!ph.length){$("#lb").close();return;}
-  LB.i=(LB.i+ph.length)%ph.length;var p=ph[LB.i];
-  $("#lb-img").src=photoSrc(p);$("#lb-img").alt="Carn Ingli walk, "+LB.y;
+  LB.i=(LB.i+ph.length)%ph.length;lbSlides(ph);lbGo(smooth);lbCap();
+}
+function lbCap(){
+  var ph=photosOf(LB.y),p=ph[LB.i];if(!p)return;
   $("#lb-cap").textContent=LB.y+" · "+(LB.i+1)+" of "+ph.length+(p.by?" · added by "+(S.me&&p.by===S.me.uid?"you":nameOf(p.by)):"");
   $("#lb-prev").disabled=$("#lb-next").disabled=ph.length<2;
   LB.armed=false;$("#lb-del").textContent="Delete photo";
@@ -488,6 +497,11 @@ function showLb(){
   $("#lb-del").hidden=!mine;$("#lb-move").hidden=!mine;
   if(mine){sel.replaceChildren.apply(sel,yearList().map(function(y){return h("option",{value:y,text:y})}));sel.value=String(LB.y);sel.disabled=false;}
 }
+/* swiping between photos: work out which one is showing once the scroll settles */
+strip.addEventListener("scroll",function(){clearTimeout(lbScroll);lbScroll=setTimeout(function(){
+  var w=strip.clientWidth;if(!w)return;var i=Math.round(strip.scrollLeft/w);
+  if(i!==LB.i&&i>=0&&i<photosOf(LB.y).length){LB.i=i;lbCap();}},90)},{passive:true});
+window.addEventListener("resize",function(){if($("#lb").open)lbGo(false)});
 $("#lb-year").addEventListener("change",async function(){
   var sel=this,to=parseInt(sel.value,10),p=photosOf(LB.y)[LB.i];
   if(!p||!S.me||!to||to===LB.y)return;
@@ -497,11 +511,14 @@ $("#lb-year").addEventListener("change",async function(){
   if(i>-1){LB.y=to;LB.i=i;}
   if($("#lb").open)showLb();
 });
-function openLb(y,i){LB.y=y;LB.i=i;showLb();$("#lb").showModal();}
-$("#lb-prev").addEventListener("click",function(){LB.i--;showLb()});
-$("#lb-next").addEventListener("click",function(){LB.i++;showLb()});
-$("#lb-close").addEventListener("click",function(){$("#lb").close()});
-$("#lb").addEventListener("keydown",function(e){if(e.key==="ArrowLeft"){LB.i--;showLb()}if(e.key==="ArrowRight"){LB.i++;showLb()}});
+function openLb(y,i){LB.y=y;LB.i=i;LB.sig="";$("#lb").showModal();showLb();try{history.pushState({lb:1},"")}catch(e){}}
+/* the phone's back button closes the photo instead of leaving the site */
+window.addEventListener("popstate",function(){if($("#lb").open)$("#lb").close();});
+$("#lb").addEventListener("close",function(){try{if(history.state&&history.state.lb)history.back();}catch(e){}});
+$("#lb-prev").addEventListener("click",function(){LB.i--;showLb(true)});
+$("#lb-next").addEventListener("click",function(){LB.i++;showLb(true)});
+$("#lb-x").addEventListener("click",function(){$("#lb").close()});
+$("#lb").addEventListener("keydown",function(e){if(e.key==="ArrowLeft"){e.preventDefault();LB.i--;showLb(true)}if(e.key==="ArrowRight"){e.preventDefault();LB.i++;showLb(true)}});
 $("#lb-del").addEventListener("click",async function(){
   var b=this;if(!LB.armed){LB.armed=true;b.textContent="Delete for everyone?";return;}
   var p=photosOf(LB.y)[LB.i];if(!p||!S.me)return;
