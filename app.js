@@ -224,7 +224,7 @@ function drawContours(){
 var T=$("#trail"),svg=$("#path"),pBase=$("#p-base"),pProg=$("#p-prog"),pDot=$("#p-dot"),total=0,CX=26;
 function nodes(){return [].slice.call(T.querySelectorAll(".node"))}
 function layoutTrail(){
-  var H=T.offsetHeight,ys=nodes().map(function(n){return n.offsetTop+25}),d="M"+CX+",0",prev=0,s=1;
+  var H=T.offsetHeight,ys=nodes().map(function(n){return n.offsetTop+25}),start=ys.length?ys.shift():0,d="M"+CX+","+start,prev=start,s=1;
   ys.push(H);
   ys.forEach(function(y){
     var gap=y-prev,n=Math.max(1,Math.round(gap/190)),step=gap/n,j,a,b,amp=Math.min(15,step/5);
