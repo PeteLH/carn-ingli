@@ -464,7 +464,7 @@ function renderAcct(){
     a.replaceChildren.apply(a,[S.asWalker&&realAdmin()?h("span",{class:"label",text:"Viewing as a Walker"}):null,
       h("button",{class:"btn",type:"button",id:"open-menu","aria-label":"Signed in as "+S.me.name+". Open menu",text:S.me.name,onclick:openMenu})].filter(Boolean));
   }else{
-    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}));
+    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Join / Sign in",onclick:openSignIn}));
   }
 }
 /* one button, everything else behind it */
@@ -629,7 +629,7 @@ function openSignIn(){
         h("button",{class:"btn",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})),
       note=h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
       have=h("p",{class:"label",text:"Already joined"});
-  modal("Sign in",ask,have,h("form",{onsubmit:async function(e){
+  modal("Join / Sign in",ask,have,h("form",{onsubmit:async function(e){
     e.preventDefault();msg.textContent="";busy(go,true,"Checking\u2026");
     try{
       var latest=await freshJson(CFG.data,"data.json");if(latest)S.data=tidyData(latest);
