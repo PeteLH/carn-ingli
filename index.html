@@ -46,7 +46,7 @@ form label{display:flex;flex-direction:column;gap:4px}
 <header class="top">
   <div class="hero">
     <h1><img class="logo" src="logo.png?v=1" alt="Chepmas Walk: Carn Ingli" width="1100" height="777"></h1>
-    <a class="hint" href="#intro" aria-label="Scroll down"><span>Scroll</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <a class="hint" href="#years" aria-label="Scroll down"><span>Scroll</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
   <div id="intro">
     <p class="label">Carn Ingli · 347 m</p>
@@ -277,8 +277,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.10.1"></script>
-<script src="app.js?v=1.10.1"></script>
+<script src="config.js?v=1.11.0"></script>
+<script src="app.js?v=1.11.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
@@ -289,10 +289,13 @@ dialog::backdrop{background:#09110c}
 .hint svg{animation:nudge 2.4s ease-in-out infinite}
 @keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
 body:not(.attop) .hint{opacity:0;pointer-events:none}
-#intro{max-width:760px;margin:0 auto;padding:14px 0 0;flex-direction:row!important;flex-wrap:wrap;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:8px 12px;scroll-margin-top:0}
+#intro{position:fixed;top:0;left:0;right:0;z-index:5;max-width:none;margin:0;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(14,17,15,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-direction:row!important;flex-wrap:wrap;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:6px 12px;transition:transform .35s ease}
+body.attop #intro{transform:translateY(-110%)}
 #intro .label{margin:0}
 #intro #acct{justify-content:flex-end}
+#intro .btn{min-height:40px;padding:6px 14px}
 #intro #status{flex-basis:100%;margin:0}
+#years,.node{scroll-margin-top:84px}
 /* the next walk gets a screen of its own */
 #years>article.node:first-child{min-height:calc(100svh - 120px);padding-bottom:150px}
 .hint.more{position:absolute;bottom:72px;left:calc(50% - 20px)}
