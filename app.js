@@ -516,7 +516,7 @@ function renderAcct(){
       S.asWalker&&realAdmin()?h("span",{class:"label",text:"Viewing as a Walker"}):null,
       h("button",{class:"btn",type:"button",id:"open-menu","aria-label":"Signed in as "+S.me.name+". Open menu",text:S.me.name,onclick:openMenu})].filter(Boolean));
   }else{
-    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Join / Sign in",onclick:openSignIn}));
+    a.replaceChildren(h("button",{class:"btn",type:"button",id:"open-signin",text:"Sign in",onclick:openSignIn}));
   }
 }
 function openFinish(){
@@ -694,11 +694,10 @@ function openSignIn(){
       p=field("Password","si-pass","password",{autocomplete:"current-password",required:true}),
       msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid wide",type:"submit",text:"Sign in"}),
       ask=h("div",{class:"callout"},
-        h("div",{},h("p",{class:"callout-h",text:"New here?"}),h("p",{class:"small muted",text:"Ask for a personal link to join."})),
-        h("button",{class:"btn",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})),
-      note=h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
-      have=h("p",{class:"label",text:"Already joined"});
-  modal("Join / Sign in",ask,have,h("form",{onsubmit:async function(e){
+        h("div",{},h("p",{class:"callout-h",text:"No account?"}),h("p",{class:"small muted",text:"Ask for a personal link."})),
+        h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})),
+      note=h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."});
+  modal("Sign in",h("form",{onsubmit:async function(e){
     e.preventDefault();msg.textContent="";busy(go,true,"Checking\u2026");
     try{
       var latest=await freshJson(CFG.data,"data.json");if(latest)S.data=tidyData(latest);
@@ -717,9 +716,9 @@ function openSignIn(){
       S.me={uid:uid,name:name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:token,priv:priv,keyAt:keyAt};
       S.notice="";remember();dlg.close();await load();
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
-  }},n.el,p.el,msg,go),note);
+  }},n.el,p.el,msg,go),ask,note);
   /* the plain copy of the settings can lag a few minutes; fetch the newest so the button shows as soon as it is switched on */
-  function showAsk(){var on=!!S.admin.requestUrl;ask.hidden=!on;have.hidden=!on;note.hidden=on;}
+  function showAsk(){var on=!!S.admin.requestUrl;ask.hidden=!on;note.hidden=on;}
   showAsk();
   freshJson(CFG.site,"admin.json").then(function(a){if(a){S.admin=tidyAdmin(a);showAsk();}}).catch(function(){});
 }
