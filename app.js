@@ -1034,13 +1034,6 @@ drawContours();renderAll();
   if(!h1||!logo)return;
   h1.addEventListener("click",function(){
     logo.classList.remove("cheers");void logo.offsetWidth;logo.classList.add("cheers");
-    if(calm)return;
-    var w=h1.offsetWidth,hh=h1.offsetHeight;
-    for(var i=0;i<40;i++){var b=document.createElement("span"),sz=10+Math.random()*24;b.className="bub";
-      b.style.width=b.style.height=sz+"px";b.style.left=(w*(0.22+Math.random()*0.56)-sz/2)+"px";b.style.top=(hh*(0.2+Math.random()*0.15))+"px";
-      b.style.setProperty("--dx",((Math.random()-.5)*w*0.9)+"px");b.style.setProperty("--dy",(-hh*(0.3+Math.random()*0.6))+"px");
-      b.style.setProperty("--t",(1+Math.random()*0.9)+"s");b.style.animationDelay=(Math.random()*0.25)+"s";h1.appendChild(b);
-      (function(b){setTimeout(function(){b.remove()},2300)})(b);}
   });
 })();
 function atTop(){document.body.classList.toggle("attop",window.scrollY<window.innerHeight*0.35);
