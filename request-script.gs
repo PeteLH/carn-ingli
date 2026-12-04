@@ -12,6 +12,8 @@
  */
 var SITE = "https://chepmaswalk.co.uk/";
 var MAX_PER_DAY = 20;   // spam guard
+var SEND_TO = "";       // where requests are emailed. Leave blank to use the Google account that owns this script.
+                        // Fill this in only in your own copy on script.google.com, not in the public repo.
 
 function clean_(v, max) {
   return String(v == null ? "" : v).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
@@ -22,7 +24,7 @@ function doPost(e) {
     var d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     if (d.website) return done_();                 // hidden field: only bots fill it in
     var name = clean_(d.name, 60), contact = clean_(d.contact, 120), note = clean_(d.note, 300);
-    if (!name || !contact) return done_();
+    if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact)) return done_();
 
     var props = PropertiesService.getScriptProperties();
     var day = Utilities.formatDate(new Date(), "UTC", "yyyy-MM-dd");
@@ -31,10 +33,10 @@ function doPost(e) {
     props.setProperties({ day: day, count: String(n + 1) });
 
     MailApp.sendEmail({
-      to: Session.getEffectiveUser().getEmail(),
+      to: SEND_TO || Session.getEffectiveUser().getEmail(),
       subject: "Carn Ingli: " + name + " is asking to join",
       body: name + " is asking for a link to the Carn Ingli site.\n\n" +
-            "Reach them at: " + contact + "\n" +
+            "Their email: " + contact + "\n" +
             (note ? "They said: " + note + "\n" : "") +
             "\nTo let them in, open the Admin panel and make a one-time link:\n" + SITE + "#admin\n"
     });

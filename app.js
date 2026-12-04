@@ -732,18 +732,19 @@ function openSetup(){
 /* ---- ask to join ---- */
 function openRequest(){
   var n=field("Your name","rq-name","text",{required:true,maxlength:"60"}),
-      c=field("How to reach you (email or phone)","rq-contact","text",{required:true,maxlength:"120"}),
+      c=field("Your email","rq-contact","email",{required:true,maxlength:"120",autocomplete:"email",inputmode:"email"}),
+      cnote=h("p",{class:"small muted",style:"margin-top:-6px",text:"This is how Pete will contact you if there are any issues."}),
       t=field("Anything to add","rq-note","text",{maxlength:"300"}),
       hp=h("input",{type:"text",id:"rq-website",class:"hp",tabindex:"-1",autocomplete:"off","aria-hidden":"true"}),
       msg=h("p",{class:"small",role:"status"}),go=h("button",{class:"btn solid",type:"submit",text:"Send request"});
-  modal("Ask to join",h("p",{text:"Send your name and how to reach you. If you're one of us, you'll get a personal link."}),
+  modal("Ask to join",h("p",{text:"Send your name and email. If you're one of us, you'll get a personal link."}),
     h("form",{onsubmit:async function(e){
       e.preventDefault();busy(go,true,"Sending…");
       try{await fetch(S.admin.requestUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},
           body:JSON.stringify({name:n.inp.value.trim(),contact:c.inp.value.trim(),note:t.inp.value.trim(),website:hp.value})});
         modal("Request sent",h("p",{text:"Thanks. Your details have gone to the admin, not onto this site."}));
       }catch(x){msg.textContent="That didn't send. Check your signal and try again.";busy(go,false,"Send request");}
-    }},n.el,c.el,t.el,hp,msg,h("div",{class:"row"},go)));
+    }},n.el,c.el,cnote,t.el,hp,msg,h("div",{class:"row"},go)));
 }
 
 /* ---- admin panel ---- */
