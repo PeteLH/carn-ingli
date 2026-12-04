@@ -163,6 +163,7 @@ form label{display:flex;flex-direction:column;gap:4px}
 #chips button{flex:0 0 auto;min-width:48px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--muted);font:500 14px var(--mono);cursor:pointer}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--gorse);color:var(--night)}
 </style>
+<canvas id="snow" aria-hidden="true" hidden></canvas>
 <nav id="chips" aria-label="Jump to a year"></nav>
 
 <style>
@@ -239,6 +240,18 @@ dialog::backdrop{background:#09110c}
 #meet{margin-top:-8px}
 #rsvp{margin-top:4px}
 .link{color:var(--bone)}
+#snow{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+/* walk day: today's walk leads the page on a red banner */
+.year.today{background:var(--gorse);margin:0 -20px 46px -60px;padding:20px 20px 26px 60px;border-top:4px solid var(--ink);border-bottom:4px solid var(--ink);box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.year.today::before{left:18px;top:37px;box-shadow:0 0 0 3px var(--ink)}
+.year.today .ago{color:var(--bone);padding-top:16px}
+.today-h{font:900 clamp(72px,23vw,150px)/.92 var(--display);text-transform:uppercase;color:var(--bone);-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;text-shadow:6px 6px 0 var(--ink);margin:2px 0 4px -2px}
+.year.today h3,.year.today.has h3{font-size:clamp(44px,13vw,80px);color:var(--ink);-webkit-text-stroke:0;text-shadow:none;opacity:1;line-height:.9}
+.today-when{font:900 clamp(22px,6vw,30px)/1.1 var(--display);text-transform:uppercase;color:var(--bone)}
+.today-in{color:var(--bone);font-size:16px}
+.year.today .btn[aria-pressed="true"]{background:var(--ink);color:var(--bone)}
+.year.today .blank{border-color:var(--bone);color:var(--bone)}
+.year.today .small.muted,.year.today .label{color:var(--bone)}
 .menu{display:flex;flex-direction:column;gap:10px}
 .menu .btn{width:100%;text-align:left}
 .node{padding-bottom:46px;gap:12px}
@@ -262,7 +275,7 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.7.0"></script>
-<script src="app.js?v=1.7.0"></script>
+<script src="config.js?v=1.8.0"></script>
+<script src="app.js?v=1.8.0"></script>
 </body>
 </html>

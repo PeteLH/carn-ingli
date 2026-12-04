@@ -369,7 +369,10 @@ function renderYears(){
   var keep={};box.querySelectorAll(".strip").forEach(function(s){keep[s.dataset.y]=s.scrollLeft});
   var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),dt=daysTo(),ahead=true;
   var me=S.me,adm=isAdmin();
-  box.replaceChildren.apply(box,yearList().map(function(y){
+  var order=yearList(),todayY=order.filter(isWalkDay)[0];
+  if(todayY){order=[todayY].concat(order.filter(function(y){return y!==todayY}));}
+  document.body.classList.toggle("walkday",!!todayY);snow(!!todayY);
+  box.replaceChildren.apply(box,order.map(function(y){
     var ph=photosOf(y),ln=linesOf(y),went=wentOf(y),title=(S.admin.years[y]&&S.admin.years[y].note)||"",msg=h("p",{class:"small muted",role:"status"});
     var iWent=me&&went.indexOf(me.uid)>-1,ago=now-y;
     var isHost=y===host,tag=isHost&&ahead?"Next walk":isWalkDay(y)?"Today":y===FIRST?"Where it started":ago===0?"This year":ago===1?"Last year":ago>1?ago+" years ago":"";
@@ -384,7 +387,7 @@ function renderYears(){
         b.append(im,h("span",{class:"cap-by","aria-hidden":"true"},h("span",{text:p.by?nameOf(p.by):""}),canEdit?h("span",{class:"cap-edit",text:me&&p.by===me.uid?"Yours \u00b7 tap to edit":"Tap to edit"}):null));
         if(p.by)b.setAttribute("aria-label","Open photo "+(i+1)+" of "+ph.length+" from "+y+", added by "+nameOf(p.by));
         return b;
-      })):isHost&&ahead?null:h("p",{class:"blank",text:"No photos from "+y+" yet."+(me?" Somebody must have one on their phone.":"")});
+      })):isHost&&ahead?null:h("p",{class:"blank",text:isWalkDay(y)?"No photos yet today."+(me?" Add the first one.":""):"No photos from "+y+" yet."+(me?" Somebody must have one on their phone.":"")});
     var file=h("input",{type:"file",accept:"image/*",multiple:true,hidden:true,id:"file-"+y,"aria-label":"Add photos to "+y,
       onchange:function(){upload(y,this.files,msg);this.value="";}});
     var slot=h("div",{});
@@ -396,9 +399,14 @@ function renderYears(){
           h("button",{class:"btn quiet",type:"button",text:"Cancel",onclick:function(){S.yearsDirty=false;inp.blur();renderYears()}}))));
       inp.focus();
     }
-    return h("article",{class:"node year"+(ph.length?" has":""),id:"y"+y,"data-chip":isHost&&ahead?"Next":"’"+String(y).slice(2),"data-long":String(y)},
+    var isToday=y===todayY,wd=isToday?walkOf(y):null,inNames=[];
+    if(isToday){for(var rk in S.data.rsvp){var rr=S.data.rsvp[rk];if(rr&&rr.for===wd.date&&rr.status==="in")inNames.push(nameOf(rk));}inNames.sort();}
+    return h("article",{class:"node year"+(ph.length?" has":"")+(isToday?" today":""),id:"y"+y,"data-chip":isToday?"Today":isHost&&ahead?"Next":"’"+String(y).slice(2),"data-long":String(y)},
       h("p",{class:"label ago",text:tag}),
+      isToday?h("p",{class:"today-h",text:"Walk day"}):null,
       h("h3",{text:y}),
+      isToday?h("p",{class:"today-when",text:(wd.time?wd.time+" \u00b7 ":"")+"Start @ The Llwyn"}):null,
+      isToday&&inNames.length?h("p",{class:"today-in"},h("b",{text:"Walking today ("+inNames.length+"): "}),inNames.join(", ")):null,
       isHost?walkEl:null,
       title?h("p",{class:"title",text:title}):null,
       strip,
@@ -991,6 +999,28 @@ async function openAdmin(){
     h("p",{class:"small muted",text:"Tap a name to manage that account."}),
     h("h3",{text:"Ask to join button"}),reqForm);
   listPeople();listPending();
+}
+
+/* ---- walk day snow: light, and off for anyone who has asked for less motion ---- */
+var snowOn=false,snowRaf=0,flakes=[];
+function snow(on){
+  var c=$("#snow");if(!c)return;
+  if(on===snowOn)return;snowOn=on;c.hidden=!on;
+  if(!on||calm){cancelAnimationFrame(snowRaf);return;}
+  var x=c.getContext("2d"),w=0,hh=0,d=Math.min(window.devicePixelRatio||1,2),last=0;
+  function size(){w=window.innerWidth;hh=window.innerHeight;c.width=w*d;c.height=hh*d;x.setTransform(d,0,0,d,0,0);}
+  size();window.addEventListener("resize",size);
+  flakes=[];for(var i=0;i<70;i++)flakes.push({x:Math.random()*w,y:Math.random()*hh,r:1+Math.random()*2.4,v:14+Math.random()*30,s:Math.random()*6.28,a:.35+Math.random()*.5});
+  function tick(t){
+    var dt=Math.min(.05,(t-last)/1000||0);last=t;
+    if(!document.hidden){
+      x.clearRect(0,0,w,hh);x.fillStyle="#F7ECD0";
+      flakes.forEach(function(f){f.y+=f.v*dt;f.s+=dt;f.x+=Math.sin(f.s)*10*dt;if(f.y>hh+4){f.y=-4;f.x=Math.random()*w;}
+        x.globalAlpha=f.a;x.beginPath();x.arc(f.x,f.y,f.r,0,6.28);x.fill();});
+    }
+    if(snowOn)snowRaf=requestAnimationFrame(tick);
+  }
+  snowRaf=requestAnimationFrame(tick);
 }
 
 /* ================= boot ================= */
