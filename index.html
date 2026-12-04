@@ -8,11 +8,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* Plan: the page is the path. One footpath runs from the next walk at the top down to 2015 at the bottom, drawn as you scroll. Styled after the Chepmas Walk logo: sticker red, cream and black outlines on pine green, photos as prints, people's own words in handwriting. Single theme by choice. */
-:root{color-scheme:dark;--night:#0F2A1A;--dusk:#1C4A2B;--bone:#F7ECD0;--muted:#B4C6B5;--line:#3A5E46;--gorse:#F0222B;--ink:#0B0B0B;--heather:#C77DD8;--print:#F6F2E8;
+:root{color-scheme:dark;--night:#121613;--dusk:#1A211C;--bone:#F7ECD0;--muted:#B4C6B5;--line:#3A5E46;--gorse:#F0222B;--ink:#0B0B0B;--heather:#C77DD8;--print:#F6F2E8;
 --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--hand:"Caveat","Segoe Print","Bradley Hand",cursive;--body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"DM Mono",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;background:#0D1811}
-body{margin:0;background:linear-gradient(180deg,var(--dusk) 0,var(--night) 900px,#0D1811 100%);color:var(--bone);font:400 17px/1.5 var(--body);padding-bottom:72px}
+html{-webkit-text-size-adjust:100%;background:#0C0F0D}
+body{margin:0;background:linear-gradient(180deg,var(--dusk) 0,var(--night) 900px,#0C0F0D 100%);color:var(--bone);font:400 17px/1.5 var(--body);padding-bottom:72px}
 h1,h2,h3{font-family:var(--display);font-weight:900;line-height:.9;margin:0;text-transform:uppercase}
 p{margin:0}
 .label{font:500 12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
@@ -44,10 +44,12 @@ form label{display:flex;flex-direction:column;gap:4px}
 .top .lede{font:700 clamp(24px,6.4vw,32px)/1.1 var(--hand);color:var(--bone);max-width:22ch}
 </style>
 <header class="top">
-  <canvas id="contours" aria-hidden="true"></canvas>
-  <div>
-    <p class="label">347 m · Trefdraeth · Sir Benfro</p>
-    <h1><img class="logo" src="logo.png?v=1" alt="Chepmas Walk" width="1100" height="777"> <span>Carn Ingli</span></h1>
+  <div class="hero">
+    <h1><img class="logo" src="logo.png?v=1" alt="Chepmas Walk: Carn Ingli" width="1100" height="777"></h1>
+    <a class="hint" href="#intro" aria-label="Scroll down"><span>Scroll</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  </div>
+  <div id="intro">
+    <p class="label">Carn Ingli · 347 m</p>
     <div class="row" id="acct"></div>
     <p id="status" class="small muted" role="status">Loading the photos and plans…</p>
   </div>
@@ -158,7 +160,7 @@ form label{display:flex;flex-direction:column;gap:4px}
 </main>
 
 <style>
-#chips{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:rgba(13,24,17,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid var(--line);scrollbar-width:none}
+#chips{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:rgba(14,17,15,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid var(--line);scrollbar-width:none}
 #chips::-webkit-scrollbar{display:none}
 #chips button{flex:0 0 auto;min-width:48px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--muted);font:500 14px var(--mono);cursor:pointer}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--gorse);color:var(--night)}
@@ -275,7 +277,29 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.8.0"></script>
-<script src="app.js?v=1.8.0"></script>
+<script src="config.js?v=1.9.0"></script>
+<script src="app.js?v=1.9.0"></script>
+<style>
+/* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
+.top{padding:0 20px 8px}
+.top .hero{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:24px 0 110px}
+.top h1{width:100%;margin:0}
+.hint{position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--bone);opacity:.5;text-decoration:none;font:500 11px/1 var(--mono);letter-spacing:.3em;text-transform:uppercase;padding:10px 16px;transition:opacity .4s}
+.hint span{padding-left:.3em}
+.hint svg{animation:nudge 2.4s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+body:not(.attop) .hint{opacity:0;pointer-events:none}
+#intro{max-width:760px;margin:0 auto;padding:14px 0 0;flex-direction:row!important;flex-wrap:wrap;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:8px 12px;scroll-margin-top:0}
+#intro .label{margin:0}
+#intro #acct{justify-content:flex-end}
+#intro #status{flex-basis:100%;margin:0}
+/* the next walk gets a screen of its own */
+#years>article.node:first-child{min-height:calc(100svh - 120px);padding-bottom:150px}
+.hint.more{position:absolute;bottom:72px;left:calc(50% - 20px)}
+body:not(.attop) .hint.more{opacity:.5;pointer-events:auto}
+body.pastnext .hint.more{opacity:0;pointer-events:none}
+#chips{transition:transform .35s ease}
+body.attop #chips{transform:translateY(110%)}
+</style>
 </body>
 </html>

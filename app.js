@@ -204,7 +204,7 @@ function signOut(msg){S.me=null;S.asWalker=false;remember();renderAcct();S.notic
 
 /* ================= summit contours ================= */
 function drawContours(){
-  var c=$("#contours"),r=c.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
+  var c=$("#contours");if(!c)return;var r=c.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
   if(!r.width)return;
   c.width=r.width*d;c.height=r.height*d;
   var x=c.getContext("2d");x.scale(d,d);
@@ -443,7 +443,9 @@ function renderYears(){
       msg);
   }));
   box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y]});
-  renderChips();layoutTrail();
+  var arts=box.querySelectorAll("article.node");
+  if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+arts[1].id,"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
+  renderChips();layoutTrail();atTop();
 }
 $("#years").addEventListener("focusout",function(){setTimeout(function(){if(S.yearsDirty){S.yearsDirty=false;renderYears();}},0)});
 
@@ -1026,6 +1028,9 @@ function snow(on){
 /* ================= boot ================= */
 function renderAll(){renderAcct();renderWalk();renderYears();renderRoll();}
 drawContours();renderAll();
+function atTop(){document.body.classList.toggle("attop",window.scrollY<window.innerHeight*0.35);
+  var b=document.querySelectorAll("#years>article.node")[1];document.body.classList.toggle("pastnext",!!b&&b.getBoundingClientRect().top<window.innerHeight*0.75);}
+atTop();window.addEventListener("scroll",atTop,{passive:true});window.addEventListener("resize",atTop);
 function route(){
   var m=/^#join=([\w-]{10,})$/.exec(location.hash);
   if(m)return openJoin(m[1]);
