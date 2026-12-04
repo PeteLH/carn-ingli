@@ -162,6 +162,18 @@ async function checkLetterbox(force){
   if(!(await keyWorks(l.token).catch(function(){return false})))return false;
   S.me.token=l.token;S.me.keyAt=l.at;if(l.level==="admin"||l.level==="walker")S.me.level=l.level;remember();return true;
 }
+function dayStamp(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+async function noteSeen(){
+  if(!S.me)return;var day=dayStamp(),uid=S.me.uid;
+  if(S.me.seenDay===day)return;
+  try{await update(CFG.data,"seen.json",{v:1,seen:{}},function(d){if(!d.seen||typeof d.seen!=="object")d.seen={};if(d.seen[uid]===day)return false;d.seen[uid]=day;},"Seen",S.me.token);
+    if(S.me&&S.me.uid===uid){S.me.seenDay=day;remember();}}catch(e){}
+}
+function lastOnline(day){
+  if(!day)return "Last online: not recorded yet";
+  if(day===dayStamp())return "Last online: today";
+  var d=parseDay(day);return "Last online: "+(d?d.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}):day);
+}
 async function load(){
   var tok=S.me&&S.me.token,d,a;
   try{
@@ -485,13 +497,15 @@ function walksSoFar(){
   return yearList().filter(function(y){return !(y===host&&ahead)}).length;
 }
 function renderRoll(){
-  var rows=[],k,n;for(k in S.data.there){n=(S.data.there[k]||[]).length;if(n)rows.push({id:k,n:n,name:nameOf(k)});}
+  var rows=[],k,n,seen={};
+  for(k in S.data.users){if(S.data.users[k].removed)continue;n=(S.data.there[k]||[]).length;rows.push({id:k,n:n,name:nameOf(k)});seen[k]=1;}
+  for(k in S.data.there){n=(S.data.there[k]||[]).length;if(n&&!seen[k])rows.push({id:k,n:n,name:nameOf(k)});}
   rows.sort(function(a,b){return b.n-a.n||a.name.localeCompare(b.name)});
   var total=walksSoFar();rows.forEach(function(r){if(r.n>total)total=r.n});
   $("#roll-empty").hidden=!!rows.length;
   $("#roll").replaceChildren.apply($("#roll"),rows.map(function(r){
     var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
-    return h("li",{class:r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
+    return h("li",{class:r.n&&r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
   }));
 }
 
@@ -714,7 +728,7 @@ function openSignIn(){
       /* the letter stays in the box so this person's other devices can still collect it */
       if(reseal){try{await writeUserFile(uid,name,p.inp.value,token,priv,pub);}catch(z){}}
       S.me={uid:uid,name:name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:token,priv:priv,keyAt:keyAt};
-      S.notice="";remember();dlg.close();await load();
+      S.notice="";remember();dlg.close();await load();noteSeen();
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
   }},n.el,p.el,msg,go),ask,note);
   /* the plain copy of the settings can lag a few minutes; fetch the newest so the button shows as soon as it is switched on */
@@ -783,7 +797,7 @@ async function openJoin(c){
         await makeAccount(sec.token,sec.level==="admin"?"admin":"walker",v.name,v.password,adopt);
         try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/invite-"+id,null,sec.token);}catch(x){}
         history.replaceState(null,"",location.pathname);
-        dlg.close();await load();
+        dlg.close();await load();noteSeen();
       }catch(x){say(msg,x);busy(go,false,"Join");}
     }},f.els,msg,h("div",{class:"row"},go)));
 }
@@ -888,12 +902,15 @@ async function openAdmin(){
   }
   /* people */
   var people=h("ul",{class:"people",id:"ad-people"}),pmsg=h("p",{class:"small err",role:"alert"});
-  function listPeople(){
+  var seenMap=null;
+  async function listPeople(){
+    if(!seenMap){var sf=await getFile(CFG.data,"seen.json",tok).catch(function(){return {data:null}});seenMap=(sf.data&&sf.data.seen)||{};}
     var ids=Object.keys(S.data.users).filter(function(k){return !S.data.users[k].removed});
     people.replaceChildren.apply(people,ids.map(function(uid){
       var u=S.data.users[uid],self=uid===S.me.uid,armed=false,body=h("div",{class:"acct-body"}),opened=false;
       var det=h("details",{class:"acct",id:"acct-"+uid},
-        h("summary",{},h("b",{text:u.name})," · "+(u.level==="admin"?"Admin":"Walker")+(self?" · you":"")+(u.reset?" · waiting for new link":"")),body);
+        h("summary",{},h("span",{},h("b",{text:u.name})," · "+(u.level==="admin"?"Admin":"Walker")+(self?" · you":"")+(u.reset?" · waiting for new link":""),
+          h("span",{class:"seen small muted",text:lastOnline(seenMap[uid])}))),body);
       det.addEventListener("toggle",async function(){
         if(!det.open||opened)return;opened=true;
         body.replaceChildren(h("p",{class:"small muted",text:"Loading…"}));
@@ -973,7 +990,7 @@ function route(){
   if(location.hash==="#setup")return openSetup();
   if(location.hash==="#admin"&&isAdmin())return openAdmin();
 }
-load().then(route).then(function(){return checkLetterbox(false)}).then(function(sw){if(sw)load()}).catch(function(){});
+load().then(route).then(function(){return checkLetterbox(false)}).then(function(sw){if(sw)return load()}).catch(function(){}).then(noteSeen);
 window.addEventListener("hashchange",route);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!dlg.open)load()});
 setInterval(function(){if(!document.hidden&&!dlg.open&&!$("#lb").open)load()},120000);

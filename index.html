@@ -141,7 +141,7 @@ form label{display:flex;flex-direction:column;gap:4px}
     <p class="label" style="padding-top:16px">Trailhead</p>
     <h2 id="roll-h">Summit counts</h2>
     <ol class="roll" id="roll"></ol>
-    <p id="roll-empty" class="blank">Nobody has claimed a summit yet. Tap "I was there" on a year to start your count.</p>
+    <p id="roll-empty" class="blank">Nobody has joined yet.</p>
     <div class="row"><button class="btn quiet" type="button" id="up">Climb back to the top</button></div>
     <p class="label" id="ver"></p>
   </section>
@@ -198,7 +198,8 @@ dialog::backdrop{background:#09110c}
 .people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .people li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
 .acct{width:100%}
-.acct summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
+.acct summary{cursor:pointer;min-height:44px;padding:4px 0}
+.acct .seen{display:block}
 .acct-body{display:flex;flex-direction:column;gap:12px;padding:6px 0 10px}
 .people li{display:block}
 #dlg ol.small{font-size:14.5px}
@@ -251,7 +252,7 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.6.1"></script>
-<script src="app.js?v=1.6.1"></script>
+<script src="config.js?v=1.6.2"></script>
+<script src="app.js?v=1.6.2"></script>
 </body>
 </html>
