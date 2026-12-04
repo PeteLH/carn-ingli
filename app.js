@@ -36,6 +36,9 @@ async function unseal(secret,box){
   var pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},k,unb64(box.ct));
   return JSON.parse(td.decode(pt));
 }
+var LINK_DAYS=30;
+function linkExpiry(box){var m=+(box&&box.made)||0;return m?m+LINK_DAYS*864e5:0;}
+function niceDay(ms){return new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});}
 async function inviteId(c){return hex(await crypto.subtle.digest("SHA-256",te.encode("carn-ingli-invite:"+c))).slice(0,24)}
 
 /* ================= GitHub as the filing cabinet ================= */
@@ -679,6 +682,11 @@ async function openJoin(c){
   modal("Joining the walk",h("p",{class:"muted",text:"Checking your link…"}));
   var id=await inviteId(c),box=null,sec=null;
   try{box=await rawJson(CFG.data,"invite.json","invite-"+id);if(box)sec=await unseal(c,box);}catch(e){sec=null;}
+  if(sec&&sec.token&&linkExpiry(box)&&Date.now()>linkExpiry(box)){
+    modal("This link has expired",h("p",{text:"Links last "+LINK_DAYS+" days, and this one ran out on "+niceDay(linkExpiry(box))+"."}),
+      h("p",{class:"muted",text:"Ask an admin for a new one."}));
+    return;
+  }
   if(!sec||!sec.token){
     modal("This link is spent",h("p",{text:"It has already been used, or it isn't a valid link. Each link works once."}),
       h("p",{class:"muted",text:"If you've already set your name and password, use Sign in. Otherwise ask an admin for a new link."}),
@@ -686,6 +694,7 @@ async function openJoin(c){
     return;
   }
   var f=accountFields("jn"),msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Join"});
+  if(box.for)f.els[0].querySelector("input").value=String(box.for).slice(0,30);
   modal("Joining the walk",h("p",{text:"Set your name and a password. After this the link stops working, and you sign in with these on any phone or computer."}),
     h("form",{onsubmit:async function(e){
       e.preventDefault();msg.textContent="";
@@ -753,7 +762,7 @@ async function openAdmin(){
   if(!isAdmin())return;
   var tok=S.me.token,site=location.origin+location.pathname;
   /* invite */
-  var lab=field("Who is it for (a label, so you can tell links apart)","ad-for","text",{maxlength:"40"}),
+  var lab=field("Their name","ad-for","text",{maxlength:"30",required:true}),
       key=field("Their new key from GitHub","ad-key","password",{autocomplete:"off",required:true}),
       lvl=h("select",{id:"ad-level","aria-label":"Level"},h("option",{value:"walker",text:"Walker: can post"}),h("option",{value:"admin",text:"Admin: can also set the date, name years, manage people"})),
       out=h("div",{}),imsg=h("p",{class:"small err",role:"alert"}),mk=h("button",{class:"btn solid",type:"submit",text:"Make one-time link"});
@@ -766,9 +775,14 @@ async function openAdmin(){
       var tree=await api("POST",repoPath(CFG.data)+"/git/trees",{tree:[{path:"invite.json",mode:"100644",type:"blob",sha:blob.sha}]},tok);
       var commit=await api("POST",repoPath(CFG.data)+"/git/commits",{message:"One-time link",tree:tree.sha,parents:[]},tok);
       await api("POST",repoPath(CFG.data)+"/git/refs",{ref:"refs/heads/invite-"+id,sha:commit.sha},tok);
-      var link=site+"#join="+c,cp=h("button",{class:"btn",type:"button",text:"Copy link",onclick:function(){
-        navigator.clipboard.writeText(link).then(function(){cp.textContent="Copied"},function(){cp.textContent="Press and hold the link to copy"});}});
-      out.replaceChildren(h("p",{text:"Send this to them privately. It works once."}),h("p",{class:"linkbox",id:"ad-link",text:link}),h("div",{class:"row"},cp));
+      var link=site+"#join="+c,who=box.for||"there",
+          text="Hi "+who+", this is your personal link to join the Chepmas Walk site, where we keep the photos and plans for the walk up Carn Ingli.\n\n"+
+               "Open it, then set your name and a password. It works once and expires on "+niceDay(linkExpiry(box))+".\n\n"+link;
+      function copier(btn,label,value){return function(){navigator.clipboard.writeText(value).then(function(){btn.textContent="Copied"},function(){btn.textContent="Press and hold the text to copy"});
+        setTimeout(function(){btn.textContent=label},2500);};}
+      var cp=h("button",{class:"btn solid",type:"button",id:"ad-copy",text:"Copy message"}),cl=h("button",{class:"btn quiet",type:"button",text:"Copy link only"});
+      cp.addEventListener("click",copier(cp,"Copy message",text));cl.addEventListener("click",copier(cl,"Copy link only",link));
+      out.replaceChildren(h("p",{text:"Send this to "+who+" privately."}),h("p",{class:"linkbox",id:"ad-msg","data-link":link,style:"white-space:pre-wrap",text:text}),h("div",{class:"row"},cp,cl));
       key.inp.value="";lab.inp.value="";busy(mk,false,"Make one-time link");listPending();
     }catch(x){say(imsg,x);busy(mk,false,"Make one-time link");}
   }},lab.el,key.el,h("label",{},h("span",{class:"label",text:"Level"}),lvl),imsg,h("div",{class:"row"},mk));
@@ -780,7 +794,8 @@ async function openAdmin(){
       if(!inv.length){pend.replaceChildren(h("li",{class:"muted small",text:"No unused links."}));return;}
       var rows=await Promise.all(inv.map(async function(b){
         var box=await rawJson(CFG.data,"invite.json",b.name).catch(function(){return null});
-        return h("li",{},h("span",{text:(box&&box.for)||"Unnamed link"}),
+        var ex=linkExpiry(box),gone=ex&&Date.now()>ex;
+        return h("li",{},h("span",{},h("b",{text:(box&&box.for)||"Unnamed link"}),ex?(gone?" · expired "+niceDay(ex):" · expires "+niceDay(ex)):""),
           h("button",{class:"btn quiet",type:"button",text:"Cancel link",onclick:async function(){this.disabled=true;
             try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/"+b.name,null,tok);}catch(x){}listPending();}}));
       }));
