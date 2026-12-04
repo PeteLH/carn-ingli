@@ -188,6 +188,12 @@ dialog::backdrop{background:#09110c}
 #dlg a{color:var(--gorse)}
 #dlg select{width:100%;min-height:44px;background:#0D1811;color:var(--bone);border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
 #dlg input[type=password],#dlg input[type=url]{width:100%;min-width:0;background:#0D1811;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;color:var(--bone)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dlg-x{appearance:none;flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:transparent;color:var(--bone);font-size:18px;line-height:1;cursor:pointer}
+.callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;border:1.5px solid var(--line);border-radius:12px;padding:14px;background:rgba(247,236,208,.05)}
+.callout-h{font:900 24px/1 var(--display);text-transform:uppercase}
+#dlg form{gap:14px}
+.btn.wide{width:100%}
 .linkbox{font:500 13px/1.4 var(--mono);background:#0D1811;border:1.5px dashed var(--gorse);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .people li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
@@ -240,7 +246,7 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.4.7"></script>
-<script src="app.js?v=1.4.7"></script>
+<script src="config.js?v=1.4.8"></script>
+<script src="app.js?v=1.4.8"></script>
 </body>
 </html>

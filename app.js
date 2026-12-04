@@ -448,8 +448,8 @@ function renderRoll(){
 var dlg=$("#dlg"),dlgIn=$("#dlg-in");
 function modal(title){
   var kids=[].concat.apply([],[].slice.call(arguments,1)).filter(function(k){return k!=null&&k!==false});
-  dlgIn.replaceChildren.apply(dlgIn,[h("h2",{id:"dlg-h",text:title})].concat(kids,
-    [h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",text:"Close",onclick:function(){dlg.close()}}))]));
+  dlgIn.replaceChildren.apply(dlgIn,[h("div",{class:"dlg-head"},h("h2",{id:"dlg-h",text:title}),
+    h("button",{class:"dlg-x",type:"button",id:"dlg-close","aria-label":"Close",text:"\u2715",onclick:function(){dlg.close()}}))].concat(kids));
   if(!dlg.open)dlg.showModal();
 }
 function field(label,id,type,attrs){
@@ -623,10 +623,14 @@ function findUser(name){
 function openSignIn(){
   var n=field("Your name","si-name","text",{autocomplete:"username",required:true}),
       p=field("Password","si-pass","password",{autocomplete:"current-password",required:true}),
-      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Sign in"}),
-      askRow=h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest}));
-  modal("Sign in",h("form",{onsubmit:async function(e){
-    e.preventDefault();msg.textContent="";busy(go,true,"Checking…");
+      msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid wide",type:"submit",text:"Sign in"}),
+      ask=h("div",{class:"callout"},
+        h("div",{},h("p",{class:"callout-h",text:"New here?"}),h("p",{class:"small muted",text:"Ask for a personal link to join."})),
+        h("button",{class:"btn",type:"button",id:"open-request",text:"Ask to join",onclick:openRequest})),
+      note=h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
+      have=h("p",{class:"label",text:"Already joined"});
+  modal("Sign in",ask,have,h("form",{onsubmit:async function(e){
+    e.preventDefault();msg.textContent="";busy(go,true,"Checking\u2026");
     try{
       var latest=await freshJson(CFG.data,"data.json");if(latest)S.data=tidyData(latest);
       var uid=findUser(n.inp.value);
@@ -639,11 +643,9 @@ function openSignIn(){
       S.me={uid:uid,name:S.data.users[uid].name,level:S.data.users[uid].level==="admin"?"admin":"walker",token:sec.token};
       S.notice="";remember();dlg.close();await load();
     }catch(x){say(msg,x);busy(go,false,"Sign in");}
-  }},n.el,p.el,msg,h("div",{class:"row"},go)),
-  h("p",{class:"small muted",text:"No account? You need a one-time link from an admin."}),
-  askRow);
+  }},n.el,p.el,msg,go),note);
   /* the plain copy of the settings can lag a few minutes; fetch the newest so the button shows as soon as it is switched on */
-  function showAsk(){askRow.hidden=!S.admin.requestUrl;}
+  function showAsk(){var on=!!S.admin.requestUrl;ask.hidden=!on;have.hidden=!on;note.hidden=on;}
   showAsk();
   freshJson(CFG.site,"admin.json").then(function(a){if(a){S.admin=tidyAdmin(a);showAsk();}}).catch(function(){});
 }
