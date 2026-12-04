@@ -104,6 +104,10 @@ form label{display:flex;flex-direction:column;gap:4px}
 .strip button:nth-child(2n){transform:rotate(1.1deg)}
 .strip button:nth-child(3n){transform:rotate(-.5deg)}
 .strip img{display:block;height:min(66vw,400px);width:auto;max-width:74vw;object-fit:cover;background:#cfc8ba}
+.strip button{position:relative}
+.cap-by{position:absolute;left:10px;right:10px;bottom:1px;height:24px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#2a2a2a;font:700 19px/1 var(--hand);white-space:nowrap;overflow:hidden;text-align:left}
+.cap-edit{font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#7a2a22}
+.strip button.gone .cap-by{display:none}
 .strip button.gone{width:200px;height:200px;display:grid;place-items:center;color:#6b6257;font:500 12px var(--mono);cursor:default}
 .wall{position:relative;width:100%;margin:6px 0}
 .wall.placing{outline:1.5px dashed var(--line);outline-offset:6px;border-radius:8px}
@@ -252,7 +256,7 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.6.2"></script>
-<script src="app.js?v=1.6.2"></script>
+<script src="config.js?v=1.6.3"></script>
+<script src="app.js?v=1.6.3"></script>
 </body>
 </html>

@@ -371,7 +371,10 @@ function renderYears(){
         var b=h("button",{type:"button",style:"transform:rotate("+tilt+"deg)","aria-label":"Open photo "+(i+1)+" of "+ph.length+" from "+y,onclick:function(){if(!b.classList.contains("gone"))openLb(y,i)}});
         var im=h("img",{src:photoSrc(p),alt:"Carn Ingli walk, "+y,loading:"lazy"});
         im.addEventListener("error",function(){b.classList.add("gone");b.replaceChildren("Photo unavailable")});
-        b.append(im);return b;
+        var canEdit=!!(me&&(adm||p.by===me.uid));
+        b.append(im,h("span",{class:"cap-by","aria-hidden":"true"},h("span",{text:p.by?nameOf(p.by):""}),canEdit?h("span",{class:"cap-edit",text:me&&p.by===me.uid?"Yours \u00b7 tap to edit":"Tap to edit"}):null));
+        if(p.by)b.setAttribute("aria-label","Open photo "+(i+1)+" of "+ph.length+" from "+y+", added by "+nameOf(p.by));
+        return b;
       })):isHost&&ahead?null:h("p",{class:"blank",text:"No photos from "+y+" yet."+(me?" Somebody must have one on their phone.":"")});
     var file=h("input",{type:"file",accept:"image/*",multiple:true,hidden:true,id:"file-"+y,"aria-label":"Add photos to "+y,
       onchange:function(){upload(y,this.files,msg);this.value="";}});
@@ -459,7 +462,7 @@ function showLb(){
   var ph=photosOf(LB.y);if(!ph.length){$("#lb").close();return;}
   LB.i=(LB.i+ph.length)%ph.length;var p=ph[LB.i];
   $("#lb-img").src=photoSrc(p);$("#lb-img").alt="Carn Ingli walk, "+LB.y;
-  $("#lb-cap").textContent=LB.y+" · "+(LB.i+1)+" of "+ph.length+(p.by?" · added by "+nameOf(p.by):"");
+  $("#lb-cap").textContent=LB.y+" · "+(LB.i+1)+" of "+ph.length+(p.by?" · added by "+(S.me&&p.by===S.me.uid?"you":nameOf(p.by)):"");
   $("#lb-prev").disabled=$("#lb-next").disabled=ph.length<2;
   LB.armed=false;$("#lb-del").textContent="Delete photo";
   var mine=!!(S.me&&(isAdmin()||p.by===S.me.uid)),sel=$("#lb-year");
