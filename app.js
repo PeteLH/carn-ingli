@@ -937,8 +937,10 @@ async function openJoin(c){
 
 /* ---- first admin ---- */
 function openSetup(){
+  /* setup happens once; drop #setup from the address so a refresh doesn't bring it back */
+  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   var hasAdmin=Object.keys(S.data.users).some(function(k){return S.data.users[k].level==="admin"&&!S.data.users[k].removed});
-  if(hasAdmin){modal("Already set up",h("p",{text:"This site already has an admin. Sign in, or ask them for a link."}));return;}
+  if(hasAdmin)return;
   var k=field("Your admin key from GitHub","su-key","password",{autocomplete:"off",required:true}),f=accountFields("su"),
       msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Set up"});
   modal("First-time setup",h("p",{text:"This makes you the first admin. Paste the key you created for yourself, then set your name and password."}),
