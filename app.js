@@ -1104,13 +1104,18 @@ async function openAdmin(){
     var ok=await saveAdmin(function(a){a.requestUrl=v},"Set request form address",rmsg);if(ok)rmsg.textContent=v?"Saved. The Ask to join button is on.":"Saved. The Ask to join button is off.";
   }},rq.el,rmsg,h("div",{class:"row"},h("button",{class:"btn",type:"submit",text:"Save address"})));
 
-  modal("Admin",
-    h("h3",{text:"Give someone a link"}),
-    inviteForm,out,
-    h("h3",{text:"Unused links"}),pend,
-    h("h3",{text:"People"}),people,pmsg,
-    h("p",{class:"small muted",text:"Tap a name to manage that account."}),
-    h("h3",{text:"Ask to join button"}),reqForm);
+  /* split into tabs so people and links aren't one long scroll */
+  var panes={
+    people:h("div",{class:"ad-pane",id:"ad-pane-people"},people,pmsg,h("p",{class:"small muted",text:"Tap a name to manage that account."})),
+    links:h("div",{class:"ad-pane",id:"ad-pane-links",hidden:true},h("h3",{text:"Make an invite link"}),inviteForm,out,h("h3",{text:"Waiting to be used"}),pend),
+    join:h("div",{class:"ad-pane",id:"ad-pane-join",hidden:true},h("p",{class:"small muted",text:"Where the Ask to join form sends its emails."}),reqForm)};
+  var tabs=h("div",{class:"ad-tabs",role:"tablist"});
+  [["people","People"],["links","Invite links"],["join","Ask to join"]].forEach(function(t,i){
+    tabs.append(h("button",{type:"button",role:"tab",id:"ad-tab-"+t[0],"aria-selected":String(i===0),text:t[1],onclick:function(){
+      tabs.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-selected",String(b===this))},this);
+      Object.keys(panes).forEach(function(k){panes[k].hidden=k!==t[0]});}}));
+  });
+  modal("Admin",tabs,panes.people,panes.links,panes.join);
   listPeople();listPending();
 }
 
