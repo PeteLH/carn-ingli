@@ -115,10 +115,10 @@ async function update(repo,path,blank,fn,msg,token){
   }
   throw err||new Error("GitHub is slow to catch up. Try again in a moment.");
 }
-var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},lines:[],photos:[]};
+var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},lines:[],photos:[],challenges:[]};
 var BLANK_ADMIN={v:1,walks:{},years:{},requestUrl:""};
 function tidyData(d){d=d||{};["users","rsvp","there","sigs","place"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
-  ["lines","photos"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
+  ["lines","photos","challenges"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
 function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";
   if(!a.walks||typeof a.walks!=="object")a.walks={};
   /* older files held a single date */
@@ -410,6 +410,7 @@ function renderYears(){
       isHost?walkEl:null,
       title?h("p",{class:"title",text:title}):null,
       strip,
+      chalsEl(y),
       ln.length?h("ul",{class:"lines"},ln.map(function(l){
         var del=null,armed=false;
         if(me&&(adm||l.by===me.uid))del=h("button",{class:"link",type:"button",text:"Delete",onclick:function(){
@@ -442,6 +443,7 @@ function renderYears(){
   var arts=box.querySelectorAll("article.node");
   if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+arts[1].id,"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
   renderChips();layoutTrail();atTop();
+  if($("#chal-dlg")&&$("#chal-dlg").open)renderChals();
 }
 $("#years").addEventListener("focusout",function(){setTimeout(function(){if(S.yearsDirty){S.yearsDirty=false;renderYears();}},0)});
 
@@ -543,6 +545,102 @@ function renderRoll(){
     return h("li",{class:r.n&&r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
   }));
 }
+
+/* ================= challenges ================= */
+/* issue and accept only; they close when the walk sets off, then read as a list for the pub */
+function chalClose(y){var w=walkOf(y);return new Date(w.date+"T"+(w.time||"00:00")+":00").getTime();}
+function chalOpen(y){return Date.now()<chalClose(y);}
+function chalsOf(y){return (S.data.challenges||[]).filter(function(c){return c&&c.y===y}).sort(function(a,b){return (a.at||0)-(b.at||0)});}
+function andList(a){return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];}
+function pintsText(n){return n+" pint"+(n===1?"":"s");}
+function walkers(){var u=S.data.users,ids=Object.keys(u).filter(function(k){return u[k]&&!u[k].removed});
+  return ids.sort(function(a,b){return nameOf(a).localeCompare(nameOf(b))});}
+function chalSentence(c){
+  var t=String(c.text||"");
+  return c.to?[h("b",{text:nameOf(c.by)})," challenged ",h("b",{text:nameOf(c.to)})," to "+t]
+             :[h("b",{text:nameOf(c.by)})," set an open challenge: "+t];
+}
+function chalShow(y){return chalsOf(y).length||(chalOpen(y)&&(y===hostYear()||isWalkDay(y)));}
+function chalSub(y){var w=walkOf(y);return chalOpen(y)?"Open until the walk sets off"+(w.time?" at "+w.time:"")+(w.set?"":" (date to be confirmed)"):"Closed · the list for the pub";}
+/* on the page itself: one quiet line that opens the challenges */
+function chalsEl(y){
+  if(!chalShow(y))return null;
+  var n=chalsOf(y).length;
+  return h("button",{class:"chal-link",type:"button","aria-label":"Open challenges for "+y+" ("+n+")",onclick:function(){openChals(y)}},
+    h("span",{class:"chal-link-t"},h("b",{text:"Challenges"}),h("span",{text:" · "+n})),
+    h("span",{class:"chal-link-s",text:chalOpen(y)?"Open":"The list"}),
+    h("span",{class:"chal-link-a","aria-hidden":"true",text:"→"}));
+}
+var CH={y:null};
+function openChals(y){CH.y=y;renderChals();var d=$("#chal-dlg");if(!d.open){d.showModal();try{history.pushState({chal:1},"")}catch(e){}}$("#chal-body").scrollTop=0;}
+function renderChals(){
+  var y=CH.y;if(y==null)return;
+  $("#chal-h").textContent="Challenges "+y;$("#chal-sub").textContent=chalSub(y);
+  $("#chal-body").replaceChildren(chalBody(y));
+}
+function chalBody(y){
+  var list=chalsOf(y),open=chalOpen(y),me=S.me,msg=h("p",{class:"small muted",role:"status"});
+  var items=list.map(function(c){
+    var acc=(c.acc||[]).filter(function(u){return S.data.users[u]}),mine=me&&acc.indexOf(me.uid)>-1;
+    var canAccept=open&&me&&!mine&&(c.to?c.to===me.uid:c.by!==me.uid);
+    var status;
+    if(c.to)status=acc.length?"Accepted":open?"Waiting for "+nameOf(c.to):"Not accepted";
+    else status=acc.length?"Accepted by "+andList(acc.map(nameOf)):open?"No takers yet":"No takers";
+    var btn=canAccept?h("button",{class:"btn solid",type:"button",text:"Accept",onclick:function(){
+      var b=this;b.disabled=true;b.textContent="Accepting…";
+      saveData(function(d){if(!chalOpen(y))return false;var x=d.challenges.filter(function(k){return k.id===c.id})[0];
+        if(!x)return false;x.acc=Array.isArray(x.acc)?x.acc:[];if(x.acc.indexOf(me.uid)>-1)return false;x.acc.push(me.uid);},
+        "Accept a challenge",msg);}}):null;
+    /* whoever issued it can take it back before the walk sets off; no editing */
+    var armed=false,del=open&&me&&c.by===me.uid?h("button",{class:"link chal-del",type:"button",text:"Delete",onclick:function(){
+      if(!armed){armed=true;this.textContent="Delete for everyone?";return;}
+      this.disabled=true;
+      saveData(function(d){if(!chalOpen(y))return false;var n=d.challenges.length;d.challenges=d.challenges.filter(function(k){return !(k.id===c.id&&k.by===me.uid)});if(d.challenges.length===n)return false;},
+        "Delete a challenge",msg);}}):null;
+    return h("li",{class:"chal"+(acc.length?" on":"")},
+      h("p",{class:"chal-t"},chalSentence(c)),
+      h("div",{class:"chal-foot"},h("span",{class:"pints",text:pintsText(c.pints||1)}),h("span",{class:"chal-s"+(acc.length?" yes":""),text:status}),btn),
+      del?h("div",{class:"chal-own"},del):null);
+  });
+  return h("div",{class:"chals"},
+    items.length?h("ol",{class:"chal-list"},items):h("p",{class:"muted",text:open?"No challenges yet. Set the first one.":"No challenges this year."}),
+    open&&me?h("div",{class:"row"},h("button",{class:"btn",type:"button",text:"Issue a challenge",onclick:function(){openChallenge(y)}})):null,
+    open&&!me?h("p",{class:"small muted",text:"Sign in to issue or accept a challenge."}):null,
+    msg);
+}
+$("#chal-x").addEventListener("click",function(){$("#chal-dlg").close()});
+$("#chal-dlg").addEventListener("close",function(){CH.y=null;try{if(history.state&&history.state.chal)history.back();}catch(e){}});
+window.addEventListener("popstate",function(){if($("#chal-dlg").open)$("#chal-dlg").close();});
+function openChallenge(y){
+  var me=S.me;if(!me)return;
+  var who=h("select",{id:"ch-who"},[h("option",{value:"",text:"Anyone (open challenge)"})].concat(
+    walkers().filter(function(u){return u!==me.uid}).map(function(u){return h("option",{value:u,text:nameOf(u)})})));
+  var what=field("Challenge","ch-what","text",{maxlength:"120",required:true,autocomplete:"off"});
+  var pints=1,pick=h("div",{class:"pint-pick",role:"radiogroup","aria-label":"Pints"});
+  for(var n=1;n<=5;n++)(function(n){pick.append(h("button",{type:"button",role:"radio","aria-checked":String(n===1),text:String(n),onclick:function(){
+    pints=n;pick.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-checked",String(b.textContent===String(n)))});preview();}}));})(n);
+  var pv=h("p",{class:"chal-t chal-pv"}),note=h("p",{class:"small muted"}),go=h("button",{class:"btn solid",type:"submit",text:"Issue it"});
+  function preview(){
+    var t=what.inp.value.trim()||(who.value?"touch the trig point in shorts":"first to the summit with a full pint");
+    what.inp.placeholder=who.value?"touch the trig point in shorts":"first to the summit with a full pint";
+    pv.replaceChildren.apply(pv,chalSentence({by:me.uid,to:who.value||null,text:t}).concat([" · "+pintsText(pints)]));
+    note.textContent=who.value?"Only "+nameOf(who.value)+" can accept it.":"Anyone can accept it. Each person who does is taking you on.";
+  }
+  who.addEventListener("change",preview);what.inp.addEventListener("input",preview);preview();
+  modal("Issue a challenge",
+    h("form",{onsubmit:function(e){e.preventDefault();var t=what.inp.value.trim();if(!t)return;
+      if(!chalOpen(y)){note.textContent="Challenges for "+y+" have closed.";return;}
+      busy(go,true,"Issuing…");
+      var c={id:code(8),y:y,by:me.uid,to:who.value||null,text:t.slice(0,120),pints:pints,at:Date.now(),acc:[]};
+      saveData(function(d){d.challenges.push(c)},"Issue a challenge",note).then(function(){if(dlg.open)dlg.close()});}},
+      h("label",{},h("span",{class:"label",text:"Who"}),who),
+      what.el,
+      h("div",{},h("span",{class:"label",text:"Pints you'll buy if they do it"}),pick),
+      h("div",{class:"chal-pvbox"},h("span",{class:"label",text:"It will read"}),pv),
+      note,h("div",{class:"row"},go)));
+}
+/* re-draw when a walk sets off, so the buttons go */
+(function(){var was=null;setInterval(function(){var k=chalOpen(hostYear())+":"+chalOpen(walk().year-1);if(was!==null&&k!==was)renderYears();was=k;},30000);})();
 
 /* ================= forms in a dialog ================= */
 var dlg=$("#dlg"),dlgIn=$("#dlg-in");

@@ -226,6 +226,13 @@ dialog::backdrop{background:#09110c}
 .err{color:#FFB4A2}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 </style>
+<dialog id="chal-dlg" aria-labelledby="chal-h">
+  <div class="sheet-head">
+    <div><h2 id="chal-h">Challenges</h2><p class="label" id="chal-sub"></p></div>
+    <button class="lb-x" type="button" id="chal-x" aria-label="Close challenges"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="chal-body"></div>
+</dialog>
 <dialog id="dlg" aria-labelledby="dlg-h"><div class="in" id="dlg-in"></div></dialog>
 
 <style>
@@ -285,8 +292,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.12.1"></script>
-<script src="app.js?v=1.12.1"></script>
+<script src="config.js?v=1.13.0"></script>
+<script src="app.js?v=1.13.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
@@ -317,6 +324,49 @@ body.attop #chips{transform:translateY(110%)}
 .top h1{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .logo.cheers{animation:cheers .7s cubic-bezier(.3,1.6,.5,1)}
 @keyframes cheers{0%{transform:scale(1) rotate(0)}20%{transform:scale(.9,1.08) rotate(-4deg)}45%{transform:scale(1.08,.94) rotate(3deg)}70%{transform:scale(.98,1.02) rotate(-1.5deg)}100%{transform:scale(1) rotate(0)}}
+</style>
+<style>
+/* ---- challenges ---- */
+.chal-link{display:flex;align-items:center;gap:12px;width:100%;max-width:560px;margin:22px 0 4px;padding:14px 16px;border:1.5px solid rgba(247,236,208,.22);border-radius:12px;background:transparent;color:var(--bone);font:inherit;text-align:left;cursor:pointer}
+.chal-link-t{flex:1;font-size:17px}
+.chal-link-t span{color:rgba(247,236,208,.6)}
+.chal-link-s{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:rgba(247,236,208,.6)}
+.chal-link-a{font-size:20px;color:var(--gorse)}
+.year.today .chal-link{border-color:rgba(0,0,0,.3);background:rgba(0,0,0,.14)}
+.year.today .chal-link-a{color:var(--bone)}
+#chal-dlg{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border:0;padding:0;background:var(--night);color:var(--bone);flex-direction:column}
+#chal-dlg[open]{display:flex}
+#chal-dlg::backdrop{background:rgba(0,0,0,.6)}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:max(14px,env(safe-area-inset-top)) 12px 12px 20px;border-bottom:1px solid var(--line)}
+.sheet-head h2{margin:0 0 6px;font:900 34px/1 var(--display);text-transform:uppercase;color:var(--bone)}
+.sheet-head .lb-x{position:static}
+#chal-body{flex:1;overflow-y:auto;padding:18px 20px calc(30px + env(safe-area-inset-bottom))}
+#chal-body .chals{margin:0 auto}
+.chals{margin:26px 0 6px;display:flex;flex-direction:column;gap:12px;max-width:560px}
+.chal-head{display:flex;flex-direction:column;gap:4px}
+.chal-head h4{margin:0;font:900 30px/1 var(--display);text-transform:uppercase;letter-spacing:.01em;color:var(--bone)}
+.chal-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:chal}
+.chal{position:relative;counter-increment:chal;background:rgba(247,236,208,.05);border:1.5px solid rgba(247,236,208,.18);border-left:5px solid rgba(247,236,208,.25);border-radius:12px;padding:12px 14px 12px 46px}
+.chal::before{content:counter(chal);position:absolute;left:14px;top:12px;font:500 13px/1.5 var(--mono);color:rgba(247,236,208,.5)}
+.chal.on{border-left-color:var(--gorse)}
+.chal-t{margin:0;font-size:17px;line-height:1.4;color:#f1eadb}
+.chal-t b{color:var(--bone)}
+.chal-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.pints{font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;background:var(--gorse);color:var(--bone);padding:6px 9px;border-radius:999px;border:2px solid var(--ink)}
+.chal-s{font:500 12px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:rgba(247,236,208,.6)}
+.chal-s.yes{color:var(--bone)}
+.chal-foot .btn{margin-left:auto;min-height:38px;padding:6px 16px}
+.year.today .chal{background:rgba(0,0,0,.16);border-color:rgba(0,0,0,.25);border-left-color:rgba(0,0,0,.35)}
+.year.today .chal.on{border-left-color:var(--bone)}
+.year.today .pints{background:var(--ink);border-color:var(--ink)}
+.year.today .chal-s{color:rgba(247,236,208,.75)}
+.year.today .chal::before{color:rgba(247,236,208,.7)}
+.chal-own{margin-top:8px}
+.chal-del{color:rgba(247,236,208,.65)}
+.pint-pick{display:flex;gap:8px;margin-top:6px}
+.pint-pick button{width:46px;height:46px;border-radius:12px;border:2px solid var(--ink);background:var(--bone);color:var(--ink);font:900 22px/1 var(--display);cursor:pointer}
+.pint-pick button[aria-checked="true"]{background:var(--gorse);color:var(--bone)}
+.chal-pvbox{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:12px;background:rgba(247,236,208,.05);border:1.5px dashed rgba(247,236,208,.3)}
 </style>
 </body>
 </html>
