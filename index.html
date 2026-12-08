@@ -185,8 +185,8 @@ dialog::backdrop{background:#09110c}
 .lb-x{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;z-index:2;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(9,17,12,.6);color:#f1eadb;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lb figure{display:flex;padding:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .lb figure::-webkit-scrollbar{display:none}
-.lb .pic{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;padding:8px}
-.lb .pic img{width:100%;height:100%;object-fit:contain}
+.lb .pic{flex:0 0 100%;min-width:0;height:100%;position:relative;scroll-snap-align:center;scroll-snap-stop:always}
+.lb .pic img{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);max-width:none;max-height:none;object-fit:contain}
 </style>
 <dialog id="lb" aria-label="Photo">
   <div class="lb">
@@ -253,6 +253,7 @@ dialog::backdrop{background:#09110c}
 .btn[aria-pressed="true"]{background:var(--gorse);border-color:var(--ink);color:var(--bone)}
 .lb .btn{background:transparent;box-shadow:none;color:var(--bone);border-color:var(--bone)}
 .lb .btn:disabled{opacity:.3}
+@media (min-width:760px){.lb .bar{flex-wrap:nowrap;justify-content:flex-start;gap:12px;padding:10px 20px 16px}.lb .cap{flex:1 1 auto;order:-1}.lb #lb-move{flex:none}}
 .count{align-items:center;gap:16px;flex-wrap:nowrap;margin-top:10px}
 .count b{font-size:clamp(84px,25vw,150px);line-height:.86;color:var(--gorse);-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;padding:0 5px}
 .count b+span{font-size:clamp(28px,8vw,44px);line-height:.92;max-width:2.7em}
@@ -295,8 +296,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.16.1"></script>
-<script src="app.js?v=1.16.1"></script>
+<script src="config.js?v=1.16.2"></script>
+<script src="app.js?v=1.16.2"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
