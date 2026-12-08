@@ -894,6 +894,11 @@ function accountFields(prefix){
 }
 
 /* ---- one-time link ---- */
+var LINKS_BLANK={v:1,links:[]};
+function shortDay(t){var d=new Date(t);return d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?" "+d.getFullYear():"");}
+function tidyLinks(d){if(!d||typeof d!=="object")d={};if(!Array.isArray(d.links))d.links=[];d.links=d.links.filter(function(l){return l&&typeof l==="object"});return d;}
+function firstAdmin(){var u=S.data.users,ids=Object.keys(u).filter(function(k){return u[k].level==="admin"});
+  ids.sort(function(a,b){return (u[a].since||0)-(u[b].since||0)});return ids[0];}
 async function openJoin(c){
   modal("Joining the walk",h("p",{class:"muted",text:"Checking your link…"}));
   var id=await inviteId(c),box=null,sec=null;
@@ -942,6 +947,9 @@ async function openJoin(c){
         }
         await makeAccount(sec.token,sec.level==="admin"?"admin":"walker",v.name,v.password,adopt);
         try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/invite-"+id,null,sec.token);}catch(x){}
+        try{var who=S.me&&S.me.uid;await update(CFG.data,"links.json",LINKS_BLANK,function(d){tidyLinks(d);
+          var x=d.links.filter(function(l){return l.id===id})[0];if(!x){x={id:id,for:box.for||"",level:sec.level||"walker",made:box.made||0};d.links.push(x);}
+          x.status="used";x.uid=who;x.used=Date.now();},"Link used",sec.token);}catch(x){}
         history.replaceState(null,"",location.pathname);
         dlg.close();await load();noteSeen();
       }catch(x){say(msg,x);busy(go,false,"Join");}
@@ -1020,6 +1028,7 @@ async function openAdmin(){
       var tree=await api("POST",repoPath(CFG.data)+"/git/trees",{tree:[{path:"invite.json",mode:"100644",type:"blob",sha:blob.sha}]},tok);
       var commit=await api("POST",repoPath(CFG.data)+"/git/commits",{message:"One-time link",tree:tree.sha,parents:[]},tok);
       await api("POST",repoPath(CFG.data)+"/git/refs",{ref:"refs/heads/invite-"+id,sha:commit.sha},tok);
+      try{await update(CFG.data,"links.json",LINKS_BLANK,function(d){tidyLinks(d);d.links.push({id:id,for:box.for,level:lvl.value,made:box.made,by:S.me.uid,status:"waiting"});},"Log a link",tok);}catch(x){}
       var link=site+"#join="+c,who=box.for||"there",
           text="Hi "+who+", this is your personal link to join the Chepmas Walk site, where we keep the photos and plans for the walk up Carn Ingli.\n\n"+
                "Open it, then set your name and a password. It works once and expires on "+niceDay(linkExpiry(box))+".\n\n"+link;
@@ -1033,20 +1042,43 @@ async function openAdmin(){
   }},lab.el,h("label",{},h("span",{class:"label",text:"Level"}),lvl),h("div",{class:"row"},mkKey),steps,key.el,imsg,h("div",{class:"row"},mk));
   lvl.addEventListener("change",function(){steps.replaceChildren(keySteps(lvl.value))});
   /* pending links */
-  var pend=h("ul",{class:"people",id:"ad-pending"});
+  var pend=h("ul",{class:"people links",id:"ad-pending"});
+  /* every link made, with what became of it */
   async function listPending(){
-    try{var br=await api("GET",repoPath(CFG.data)+"/branches?per_page=100",null,tok);
-      var inv=br.filter(function(b){return /^invite-[0-9a-f]{24}$/.test(b.name)});
-      if(!inv.length){pend.replaceChildren(h("li",{class:"muted small",text:"No unused links."}));return;}
-      var rows=await Promise.all(inv.map(async function(b){
-        var box=await rawJson(CFG.data,"invite.json",b.name).catch(function(){return null});
-        var ex=linkExpiry(box),gone=ex&&Date.now()>ex;
-        return h("li",{},h("span",{},h("b",{text:(box&&box.for)||"Unnamed link"}),ex?(gone?" · expired "+niceDay(ex):" · expires "+niceDay(ex)):""),
-          h("button",{class:"btn quiet",type:"button",text:"Cancel link",onclick:async function(){this.disabled=true;
-            try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/"+b.name,null,tok);}catch(x){}listPending();}}));
+    try{
+      var res=await Promise.all([api("GET",repoPath(CFG.data)+"/branches?per_page=100",null,tok),
+        getFile(CFG.data,"links.json",tok).then(function(f){return tidyLinks(f.data||JSON.parse(JSON.stringify(LINKS_BLANK)))}).catch(function(){return tidyLinks({})})]);
+      var live={},rows=[],logged={},users=S.data.users;
+      res[0].forEach(function(b){var m=/^invite-([0-9a-f]{24})$/.exec(b.name);if(m)live[m[1]]=b.name;});
+      res[1].links.forEach(function(l){logged[l.id]=1;if(l.uid)logged["u:"+l.uid]=1;rows.push(l);});
+      /* links made before the log existed */
+      await Promise.all(Object.keys(live).filter(function(id){return !logged[id]}).map(async function(id){
+        var box=await rawJson(CFG.data,"invite.json",live[id]).catch(function(){return null});
+        rows.push({id:id,for:(box&&box.for)||"",made:(box&&box.made)||0,status:"waiting"});}));
+      Object.keys(users).forEach(function(uid){var u=users[uid];
+        if(logged["u:"+uid])return;
+        if(u.since&&!(u.level==="admin"&&uid===firstAdmin()))rows.push({for:u.name,level:u.level,made:u.since,status:"used",uid:uid,used:u.since,old:true});});
+      rows.sort(function(a,b){return (b.used||b.made||0)-(a.used||a.made||0)});
+      if(!rows.length){pend.replaceChildren(h("li",{class:"muted small",text:"No links made yet."}));return;}
+      pend.replaceChildren.apply(pend,rows.map(function(l){
+        var st=l.status,ex=l.made?l.made+LINK_DAYS*864e5:0,cls,txt,btn=null;
+        if(st==="waiting"&&!live[l.id])st="gone";
+        if(st==="waiting"&&ex&&Date.now()>ex)st="expired";
+        if(st==="used"){cls="ok";txt=l.uid&&users[l.uid]?"Joined as "+users[l.uid].name+(users[l.uid].removed?" (cut off)":""):"Used";if(l.used)txt+=" · "+shortDay(l.used);}
+        else if(st==="waiting"){cls="wait";txt="Waiting · expires "+shortDay(ex);}
+        else if(st==="expired"){cls="";txt="Expired · "+shortDay(ex);}
+        else if(st==="cancelled"){cls="";txt="Cancelled";}
+        else{cls="";txt="No longer valid";}
+        if((st==="waiting"||st==="expired")&&live[l.id])btn=h("button",{class:"btn quiet",type:"button",text:st==="expired"?"Remove":"Cancel link",onclick:async function(){this.disabled=true;
+          try{await api("DELETE",repoPath(CFG.data)+"/git/refs/heads/"+live[l.id],null,tok);}catch(x){}
+          try{await update(CFG.data,"links.json",LINKS_BLANK,function(d){tidyLinks(d);var x=d.links.filter(function(k){return k.id===l.id})[0];
+            if(!x){x={id:l.id,for:l.for,made:l.made};d.links.push(x);}x.status="cancelled";x.cancelled=Date.now();},"Cancel a link",tok);}catch(x){}
+          listPending();}});
+        return h("li",{},h("span",{class:"lk"},h("span",{},h("b",{text:l.for||"Unnamed link"}),
+            h("span",{class:"muted",text:" · "+(l.level==="admin"?"Admin":"Walker")+(l.made&&!l.old?" · made "+shortDay(l.made):"")})),
+            h("span",{class:"lk-s "+cls,text:txt})),btn);
       }));
-      pend.replaceChildren.apply(pend,rows);
-    }catch(x){pend.replaceChildren(h("li",{class:"small err",text:"Couldn't list unused links."}));}
+    }catch(x){pend.replaceChildren(h("li",{class:"small err",text:"Couldn't list the links."}));}
   }
   /* people */
   var people=h("ul",{class:"people",id:"ad-people"}),pmsg=h("p",{class:"small err",role:"alert"});
@@ -1122,7 +1154,7 @@ async function openAdmin(){
   /* split into tabs so people and links aren't one long scroll */
   var panes={
     people:h("div",{class:"ad-pane",id:"ad-pane-people"},people,pmsg,h("p",{class:"small muted",text:"Tap a name to manage that account."})),
-    links:h("div",{class:"ad-pane",id:"ad-pane-links",hidden:true},h("h3",{text:"Make an invite link"}),inviteForm,out,h("h3",{text:"Waiting to be used"}),pend),
+    links:h("div",{class:"ad-pane",id:"ad-pane-links",hidden:true},h("h3",{text:"Make an invite link"}),inviteForm,out,h("h3",{text:"All links"}),pend),
     join:h("div",{class:"ad-pane",id:"ad-pane-join",hidden:true},h("p",{class:"small muted",text:"Where the Ask to join form sends its emails."}),reqForm)};
   var tabs=h("div",{class:"ad-tabs",role:"tablist"});
   [["people","People"],["links","Invite links"],["join","Ask to join"]].forEach(function(t,i){
