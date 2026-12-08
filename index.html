@@ -165,7 +165,7 @@ form label{display:flex;flex-direction:column;gap:4px}
 </main>
 
 <style>
-#chips{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:rgba(14,17,15,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid var(--line);scrollbar-width:none}
+#chips{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:#0E110F;border-top:1px solid var(--line);scrollbar-width:none}
 #chips::-webkit-scrollbar{display:none}
 #chips button{flex:0 0 auto;min-width:48px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--muted);font:500 14px var(--mono);cursor:pointer}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--gorse);color:var(--night)}
@@ -184,7 +184,7 @@ dialog::backdrop{background:#09110c}
 .lb select{min-height:44px;background:#09110c;color:#f1eadb;border:1.5px solid #55615f;border-radius:8px;padding:6px 10px;font:inherit}
 .lb #lb-move{flex:1 1 100%}
 .lb{position:relative}
-.lb-x{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;z-index:2;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(9,17,12,.6);color:#f1eadb;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lb-x{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;z-index:2;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(9,17,12,.75);color:#f1eadb;cursor:pointer}
 .lb figure{display:flex;padding:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .lb figure::-webkit-scrollbar{display:none}
 .lb .pic{flex:0 0 100%;min-width:0;height:100%;position:relative;scroll-snap-align:center;scroll-snap-stop:always}
@@ -298,8 +298,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.19.1"></script>
-<script src="app.js?v=1.19.1"></script>
+<script src="config.js?v=1.19.2"></script>
+<script src="app.js?v=1.19.2"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
@@ -310,7 +310,7 @@ dialog::backdrop{background:#09110c}
 .hint svg{animation:nudge 2.4s ease-in-out infinite}
 @keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
 body:not(.attop) .hint{opacity:0;pointer-events:none}
-#intro{position:fixed;top:0;left:0;right:0;z-index:5;max-width:none;margin:0;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(14,17,15,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-direction:row!important;flex-wrap:wrap;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:6px 12px;transition:transform .35s ease}
+#intro{position:fixed;top:0;left:0;right:0;z-index:5;max-width:none;margin:0;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:#0E110F;border-bottom:1px solid var(--line);flex-direction:row!important;flex-wrap:wrap;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:6px 12px;transition:transform .35s ease}
 body.attop #intro{transform:translateY(-110%)}
 #intro .label{margin:0}
 #intro #acct{justify-content:flex-end}
