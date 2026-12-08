@@ -1,3 +1,9 @@
+/* older phone browsers (several Chinese-brand built-ins run older Chrome engines) lack a few newer methods; fill them in */
+(function(){
+  function rc(){while(this.lastChild)this.removeChild(this.lastChild);for(var i=0;i<arguments.length;i++){var a=arguments[i];this.appendChild(a instanceof Node?a:document.createTextNode(String(a)));}}
+  [Element.prototype,Document.prototype,DocumentFragment.prototype].forEach(function(p){if(p&&!p.replaceChildren)p.replaceChildren=rc;});
+})();
+var CAN_RATIO=!!(window.CSS&&CSS.supports&&CSS.supports("aspect-ratio","1/1"));
 (function(){
 "use strict";
 var CFG=window.CARN_CONFIG,FIRST=CFG.first;
@@ -846,7 +852,7 @@ function setPos(el,p,Hu){
 var M=null; /* the signature being moved: {y,pos,Hu,live} */
 function wallEl(y){
   var L=wallLayout(S.data,y),moving=M&&M.y===y&&S.me,Hu=moving?M.Hu:L.Hu;
-  var wall=h("div",{class:"wall"+(moving?" placing":""),role:"list","aria-label":"Signed by",style:"aspect-ratio:100/"+Hu});
+  var wall=h("div",{class:"wall"+(moving?" placing":""),role:"list","aria-label":"Signed by",style:CAN_RATIO?"aspect-ratio:100/"+Hu:"height:0;padding-bottom:"+Hu+"%"});
   L.ids.forEach(function(u){
     var mine=moving&&u===S.me.uid,p=mine?M.pos:L.pos[u],el=h("span",{class:"wsig"+(mine?" mine":""),role:"listitem",style:"--sig-ink:"+(mine&&M.ink?M.ink:inkOf(u))},sigInk(u));
     setPos(el,p,Hu);
