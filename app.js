@@ -902,15 +902,22 @@ function firstAdmin(){var u=S.data.users,ids=Object.keys(u).filter(function(k){r
 async function openJoin(c){
   modal("Joining the walk",h("p",{class:"muted",text:"Checking your link…"}));
   var id=await inviteId(c),box=null,sec=null;
-  try{box=await rawJson(CFG.data,"invite.json","invite-"+id);if(box)sec=await unseal(c,box);}catch(e){sec=null;}
+  /* a brand-new link can take a minute to appear on GitHub's plain file address, so ask the API first and retry before giving up */
+  for(var tries=0;tries<5&&!box;tries++){
+    if(tries)await pause(1500);
+    try{var j=await api("GET",repoPath(CFG.data)+"/contents/invite.json?ref=invite-"+id+"&t="+Date.now(),null,null);box=JSON.parse(td.decode(unb64(j.content)));}
+    catch(e){try{box=await rawJson(CFG.data,"invite.json","invite-"+id);}catch(x){box=null;}}
+  }
+  try{if(box)sec=await unseal(c,box);}catch(e){sec=null;}
   if(sec&&sec.token&&linkExpiry(box)&&Date.now()>linkExpiry(box)){
     modal("This link has expired",h("p",{text:"Links last "+LINK_DAYS+" days, and this one ran out on "+niceDay(linkExpiry(box))+"."}),
       h("p",{class:"muted",text:"Ask an admin for a new one."}));
     return;
   }
   if(!sec||!sec.token){
-    modal("This link is spent",h("p",{text:"It has already been used, or it isn't a valid link. Each link works once."}),
-      h("p",{class:"muted",text:"If you've already set your name and password, use Sign in. Otherwise ask an admin for a new link."}),
+    modal("This link isn't working",h("p",{text:"Either it's already been used (each link works once), or it's brand new and GitHub hasn't caught up yet."}),
+      h("p",{class:"muted",text:"Wait a minute and open the link again. If you've already set your name and password, use Sign in. Otherwise message whoever sent you the link. There's no need to ask to join."}),
+      h("div",{class:"row"},h("button",{class:"btn",type:"button",text:"Try the link again",onclick:function(){openJoin(c)}})),
       h("div",{class:"row"},h("button",{class:"btn solid",type:"button",text:"Sign in",onclick:openSignIn})));
     return;
   }
