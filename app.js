@@ -439,7 +439,7 @@ function renderYears(){
         file):null,
       msg);
   }));
-  box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y]});
+  box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y];dragScroll(s);});
   var arts=box.querySelectorAll("article.node");
   if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+arts[1].id,"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
   renderChips();layoutTrail();atTop();
@@ -500,6 +500,8 @@ strip.addEventListener("scroll",function(){clearTimeout(lbScroll);lbScroll=setTi
   var w=strip.clientWidth;if(!w)return;var i=Math.round(strip.scrollLeft/w);
   if(i!==LB.i&&i>=0&&i<photosOf(LB.y).length){LB.i=i;lbCap();}},90)},{passive:true});
 window.addEventListener("resize",function(){if($("#lb").open)lbGo(false)});
+dragScroll(strip,function(dx,s0){var n=photosOf(LB.y).length,w=strip.clientWidth||1,i0=Math.round(s0/w);
+  var i=Math.abs(dx)>w*0.12?i0+(dx<0?1:-1):i0;LB.i=Math.max(0,Math.min(n-1,i));lbGo(true);lbCap();});
 $("#lb-year").addEventListener("change",async function(){
   var sel=this,to=parseInt(sel.value,10),p=photosOf(LB.y)[LB.i];
   if(!p||!S.me||!to||to===LB.y)return;
@@ -544,6 +546,36 @@ function renderRoll(){
     var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
     return h("li",{class:r.n&&r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
   }));
+}
+
+
+/* ---- click and drag to scroll photos with a mouse; touch keeps the phone's own swipe ---- */
+function dragScroll(el,onEnd){
+  if(!el||el._drag)return;el._drag=true;el.classList.add("draggable");
+  var down=false,moved=false,x0=0,s0=0,id=null,snap="";
+  el.addEventListener("pointerdown",function(e){
+    if(e.pointerType!=="mouse"||e.button!==0)return;
+    down=true;moved=false;x0=e.clientX;s0=el.scrollLeft;id=e.pointerId;
+  });
+  el.addEventListener("pointermove",function(e){
+    if(!down||e.pointerId!==id)return;var dx=e.clientX-x0;
+    if(!moved&&Math.abs(dx)>6){moved=true;snap=el.style.scrollSnapType;el.style.scrollSnapType="none";el.style.scrollBehavior="auto";el.classList.add("dragging");try{el.setPointerCapture(id)}catch(x){}}
+    if(moved){el.scrollLeft=s0-dx;e.preventDefault();}
+  });
+  function end(e){
+    if(!down||(e&&e.pointerId!==id))return;down=false;
+    if(!moved)return;
+    var dx=e?e.clientX-x0:0;
+    try{el.releasePointerCapture(id)}catch(x){}
+    el.classList.remove("dragging");el.style.scrollBehavior="";
+    if(onEnd)onEnd(dx,s0);
+    requestAnimationFrame(function(){el.style.scrollSnapType=snap;});
+    /* a drag isn't a click: stop the photo underneath from opening */
+    el.addEventListener("click",function stop(c){c.stopPropagation();c.preventDefault();},{capture:true,once:true});
+    setTimeout(function(){moved=false},0);
+  }
+  el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
+  el.addEventListener("dragstart",function(e){e.preventDefault()});
 }
 
 /* ================= challenges ================= */
