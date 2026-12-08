@@ -102,9 +102,9 @@ function noteWrite(repo,path,oldSha,newSha){var k=repo+"/"+path,l=LAST[k]||{seen
   if(oldSha&&l.seen.indexOf(oldSha)<0)l.seen.push(oldSha);if(l.sha&&l.seen.indexOf(l.sha)<0)l.seen.push(l.sha);
   if(l.seen.length>30)l.seen=l.seen.slice(-30);
   LAST[k]={sha:newSha,at:Date.now(),seen:l.seen};}
-async function update(repo,path,blank,fn,msg,token){
+async function update(repo,path,blank,fn,msg,token,tries){
   var i,f,d,err,res;
-  for(i=0;i<10;i++){
+  for(i=0;i<(tries||10);i++){
     f=await getFile(repo,path,token);
     if(isStale(repo,path,f.sha)){await pause(700);continue;}
     d=f.data||JSON.parse(JSON.stringify(blank));
@@ -373,7 +373,7 @@ function renderYears(){
   if(todayY){order=[todayY].concat(order.filter(function(y){return y!==todayY}));}
   document.body.classList.toggle("walkday",!!todayY);snow(!!todayY);
   box.replaceChildren.apply(box,order.map(function(y){
-    var ph=photosOf(y),ln=linesOf(y),went=wentOf(y),title=(S.admin.years[y]&&S.admin.years[y].note)||"",msg=h("p",{class:"small muted",role:"status"});
+    var ph=photosOf(y),ln=linesOf(y),went=wentOf(y),title=(S.admin.years[y]&&S.admin.years[y].note)||"",msg=h("p",{class:"small muted",role:"status",id:"up-msg-"+y,text:UPMSG[y]||""});
     var iWent=me&&went.indexOf(me.uid)>-1,ago=now-y;
     var isHost=y===host,tag=isHost&&ahead?"Next walk":isWalkDay(y)?"Today":y===FIRST?"Where it started":ago===0?"This year":ago===1?"Last year":ago>1?ago+" years ago":"";
     var strip=ph.length?h("div",{class:"strip","data-y":y,tabindex:"0",role:"group","aria-label":"Photos from "+y,
@@ -456,21 +456,40 @@ function shrink(file){
     return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error("encode"))},"image/jpeg",0.82)});
   });
 }
-async function upload(y,files,msg){
+/* each photo goes on the list as soon as it's uploaded, so an interrupted upload keeps what it finished */
+var UPLOADING=0,UPMSG={};
+window.addEventListener("beforeunload",function(e){if(UPLOADING){e.preventDefault();e.returnValue="";}});
+async function upload(y,files,msg0){
+  var msg={set textContent(t){UPMSG[y]=t;var el=document.getElementById("up-msg-"+y);if(el){el.textContent=t;el.className="small muted";}},get textContent(){return UPMSG[y]||""}};
+  function sayUp(e){var el=document.getElementById("up-msg-"+y);if(el)say(el,e);UPMSG[y]=el?el.textContent:"";}
   var list=[].slice.call(files||[]);if(!list.length||!S.me)return;
-  var me=S.me,added=[],bad=0,i,blob,id,path;
-  for(i=0;i<list.length;i++){
-    msg.textContent="Uploading "+(i+1)+" of "+list.length+"…";
-    try{blob=await shrink(list[i]);}catch(e){bad++;continue;}
-    id=hex(rand(6));path="photos/"+y+"/"+id+".jpg";
-    try{await putFile(CFG.data,path,await blob.arrayBuffer(),null,"Photo for "+y,me.token);}
-    catch(e){say(msg,e);break;}
-    S.local[id]=URL.createObjectURL(blob);
-    added.push({id:id,year:y,file:path,by:me.uid,at:Date.now()+i});
-  }
-  if(added.length)await saveData(function(d){added.forEach(function(p){d.photos.push(p)})},"Add "+added.length+" photo(s) to "+y,msg);
-  if(bad)msg.textContent=added.length+" added, "+bad+" couldn't be read. Try JPEG or PNG for those.";
-  else if(i>=list.length)msg.textContent="";
+  var me=S.me,done=0,bad=0,failed=false,i,blob,id,path,put;
+  UPLOADING++;
+  try{
+    for(i=0;i<list.length;i++){
+      msg.textContent="Uploading "+(i+1)+" of "+list.length+"\u2026 keep this page open until it says done.";
+      try{blob=await shrink(list[i]);}catch(e){bad++;continue;}
+      id=hex(rand(6));path="photos/"+y+"/"+id+".jpg";
+      try{put=await putFile(CFG.data,path,await blob.arrayBuffer(),null,"Photo for "+y,me.token);}
+      catch(e){sayUp(e);failed=true;break;}
+      var p={id:id,year:y,file:path,by:me.uid,at:Date.now()};
+      try{
+        S.data=tidyData(await update(CFG.data,"data.json",BLANK_DATA,function(d){tidyData(d);if(d.photos.some(function(x){return x.id===id}))return false;d.photos.push(p);},
+          "Add a photo to "+y,me.token,30));
+      }catch(e){
+        /* couldn't list it: take the file back off so nothing is left stranded */
+        try{await api("DELETE",repoPath(CFG.data)+"/contents/"+path,{message:"Undo photo for "+y,sha:put.content.sha,branch:"main"},me.token);}catch(x){}
+        sayUp(e);failed=true;if(e.status===401)signOut();break;
+      }
+      S.local[id]=URL.createObjectURL(blob);done++;
+      renderAll();
+    }
+  }finally{UPLOADING--;}
+  var t=done?"Done: "+done+" photo"+(done===1?"":"s")+" added.":"";
+  if(bad)t+=(t?" ":"")+bad+" couldn't be read. Try JPEG or PNG for those.";
+  if(failed)t+=(t?" ":"")+"The rest didn't upload. Try those again.";
+  msg.textContent=t;
+  if(!failed&&!bad&&done)setTimeout(function(){if(msg.textContent===t)msg.textContent="";},6000);
 }
 
 /* ================= photo viewer ================= */
