@@ -909,9 +909,22 @@ async function openJoin(c){
       h("div",{class:"row"},h("button",{class:"btn solid",type:"button",text:"Sign in",onclick:openSignIn})));
     return;
   }
+  var forName=box.for?String(box.for).slice(0,30):"";
+  /* opened on a device that's already signed in: almost always the admin checking a link meant for someone else */
+  if(S.me&&!openJoin.anyway){
+    modal("This link is for "+(forName||"someone else"),
+      h("p",{text:"You're signed in as "+S.me.name+" on this device. Send the link to "+(forName||"them")+" rather than using it here. It works once."}),
+      h("div",{class:"row"},h("button",{class:"btn quiet",type:"button",text:"Use it here anyway",onclick:function(){signOut();openJoin.anyway=true;openJoin(c);}})));
+    return;
+  }
+  openJoin.anyway=false;
   var f=accountFields("jn"),msg=h("p",{class:"small err",role:"alert"}),go=h("button",{class:"btn solid",type:"submit",text:"Join"});
-  if(box.for)f.els[0].querySelector("input").value=String(box.for).slice(0,30);
-  modal("Joining the walk",h("p",{text:"Set your name and a password. After this the link stops working, and you sign in with these on any phone or computer."}),
+  var nameInp=f.els[0].querySelector("input");
+  /* keep the browser from filling in a saved sign-in over the name this link was made for */
+  nameInp.setAttribute("autocomplete","off");nameInp.setAttribute("name","jn-"+code(4));nameInp.setAttribute("data-lpignore","true");
+  if(forName){nameInp.value=forName;var typed=false;nameInp.addEventListener("keydown",function(){typed=true});
+    [150,600,1500].forEach(function(t){setTimeout(function(){if(!typed&&nameInp.value!==forName)nameInp.value=forName;},t)});}
+  modal(forName?"Welcome, "+forName:"Joining the walk",h("p",{text:"Set your name and a password. After this the link stops working, and you sign in with these on any phone or computer."}),
     h("form",{onsubmit:async function(e){
       e.preventDefault();msg.textContent="";
       try{
