@@ -597,6 +597,15 @@ function dragScroll(el,onEnd){
   el.addEventListener("dragstart",function(e){e.preventDefault()});
 }
 
+/* each person signs in their own ink, the same every year */
+var INKS=["#F7ECD0","#F2C14E","#F59B5B","#F4A6C0","#E07BE0","#B79BF5","#7FB8F5","#6ED8F0","#4FD1B0","#8FD18B","#CDE36A","#B9C0C8"];
+/* handed out in the order people joined, so nobody shares a colour until there are more people than inks */
+function inkOf(uid){
+  var u=S.data.users,ids=Object.keys(u).sort(function(a,b){return (u[a].since||0)-(u[b].since||0)||(a<b?-1:1)}),i=ids.indexOf(uid);
+  if(i<0){var n=0,t=String(uid||"");for(var k=0;k<t.length;k++)n=(n*31+t.charCodeAt(k))>>>0;i=n;}
+  return INKS[i%INKS.length];
+}
+
 /* ================= challenges ================= */
 /* issue and accept only; they close when the walk sets off, then read as a list for the pub */
 function chalClose(y){var w=walkOf(y);return new Date(w.date+"T"+(w.time||"00:00")+":00").getTime();}
@@ -808,7 +817,7 @@ function wallEl(y){
   var L=wallLayout(S.data,y),moving=M&&M.y===y&&S.me,Hu=moving?M.Hu:L.Hu;
   var wall=h("div",{class:"wall"+(moving?" placing":""),role:"list","aria-label":"Signed by",style:"aspect-ratio:100/"+Hu});
   L.ids.forEach(function(u){
-    var mine=moving&&u===S.me.uid,p=mine?M.pos:L.pos[u],el=h("span",{class:"wsig"+(mine?" mine":""),role:"listitem"},sigInk(u));
+    var mine=moving&&u===S.me.uid,p=mine?M.pos:L.pos[u],el=h("span",{class:"wsig"+(mine?" mine":""),role:"listitem",style:"--sig-ink:"+inkOf(u)},sigInk(u));
     setPos(el,p,Hu);
     if(mine){
       M.el=el;

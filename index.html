@@ -125,9 +125,9 @@ form label{display:flex;flex-direction:column;gap:4px}
 .wall.placing{outline:1.5px dashed var(--line);outline-offset:6px;border-radius:8px}
 .wsig{position:absolute;width:30%;display:block;transform-origin:center}
 .wsig.mine{touch-action:none;cursor:grab;z-index:3;outline:1.5px dashed var(--gorse);outline-offset:3px;border-radius:6px}
-.wsig.mine .sig path{stroke:var(--gorse)}
+.wsig.mine .sig path{stroke:var(--sig-ink,var(--bone))}
 .sig{display:block;width:100%;height:auto;aspect-ratio:5/2}
-.sig path{fill:none;stroke:var(--bone);stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
+.sig path{fill:none;stroke:var(--sig-ink,var(--bone));stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
 .mover{display:flex;flex-direction:column;gap:10px}
 .slide{display:grid;grid-template-columns:3.2em 1fr;gap:10px;align-items:center}
 .slide input{width:100%;min-height:36px;accent-color:var(--gorse)}
@@ -288,7 +288,7 @@ dialog::backdrop{background:#09110c}
 .strip button{outline:3px solid var(--ink);box-shadow:6px 8px 0 rgba(0,0,0,.45)}
 #chips button[aria-current="true"]{background:var(--gorse);border-color:var(--ink);color:var(--bone);box-shadow:2px 2px 0 var(--ink)}
 #dlg a{color:var(--bone)}
-.wsig.mine .sig path{stroke:var(--bone)}
+.wsig.mine .sig path{stroke:var(--sig-ink,var(--bone))}
 .roll{gap:16px}
 .roll li{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n c" "s s";gap:5px 10px;align-items:baseline}
 .roll .nm{grid-area:n}.roll .n{grid-area:c}.roll .stones{grid-area:s}
@@ -297,8 +297,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.17.1"></script>
-<script src="app.js?v=1.17.1"></script>
+<script src="config.js?v=1.18.0"></script>
+<script src="app.js?v=1.18.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
