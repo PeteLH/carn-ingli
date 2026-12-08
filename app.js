@@ -115,9 +115,9 @@ async function update(repo,path,blank,fn,msg,token,tries){
   }
   throw err||new Error("GitHub is slow to catch up. Try again in a moment.");
 }
-var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},lines:[],photos:[],challenges:[]};
+var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},inks:{},lines:[],photos:[],challenges:[]};
 var BLANK_ADMIN={v:1,walks:{},years:{},requestUrl:""};
-function tidyData(d){d=d||{};["users","rsvp","there","sigs","place"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
+function tidyData(d){d=d||{};["users","rsvp","there","sigs","place","inks"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
   ["lines","photos","challenges"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
 function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";
   if(!a.walks||typeof a.walks!=="object")a.walks={};
@@ -419,7 +419,7 @@ function renderYears(){
         return h("li",{},h("q",{text:String(l.text||"")}),h("p",{class:"by label"},h("span",{text:nameOf(l.by)}),del));
       })):null,
       went.length?wallEl(y):null,
-      S.hintYear===y&&iWent&&!(M&&M.y===y)?h("p",{class:"small muted hint",text:"Press and hold your signature to move it."}):null,
+
       M&&M.y===y&&me?moveControls(y,msg):null,
       slot,
       me&&!(M&&M.y===y)?h("div",{class:"row"},
@@ -441,7 +441,10 @@ function renderYears(){
   }));
   box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y];dragScroll(s);});
   var arts=box.querySelectorAll("article.node");
-  if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+arts[1].id,"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
+  /* one quiet tip, just above the first past walk, for anyone who has signed */
+  if(S.me&&S.data.sigs[S.me.uid]&&arts.length>1){
+    box.insertBefore(h("p",{class:"sig-tip",id:"sig-tip",text:"Tap and hold to edit your signature"}),arts[1]);}
+  if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+($("#sig-tip")?"sig-tip":arts[1].id),"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
   renderChips();layoutTrail();atTop();
   if($("#chal-dlg")&&$("#chal-dlg").open)renderChals();
 }
@@ -554,6 +557,9 @@ function walksSoFar(){
   var host=hostYear();
   return yearList().filter(function(y){return y<host}).length;
 }
+/* a little crown for whoever has the most summits (all of them, if it's a tie) */
+function crown(){var w=document.createElement("span");w.className="crown";w.setAttribute("role","img");w.setAttribute("aria-label","Most summits");
+  w.innerHTML='<svg viewBox="0 0 24 18" width="20" height="15" aria-hidden="true"><path d="M2 15 L3.5 4 L8.5 9 L12 2 L15.5 9 L20.5 4 L22 15 Z" fill="#F2C14E" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="2.4" r="1.6" fill="#F0222B" stroke="#111" stroke-width="1"/></svg>';return w;}
 function renderRoll(){
   var rows=[],k,n,seen={};
   for(k in S.data.users){if(S.data.users[k].removed)continue;n=(S.data.there[k]||[]).length;rows.push({id:k,n:n,name:nameOf(k)});seen[k]=1;}
@@ -563,7 +569,8 @@ function renderRoll(){
   $("#roll-empty").hidden=!!rows.length;
   $("#roll").replaceChildren.apply($("#roll"),rows.map(function(r){
     var st=h("span",{class:"stones","aria-hidden":"true"});for(var i=0;i<r.n;i++)st.append(h("i"));
-    return h("li",{class:r.n&&r.n===rows[0].n?"lead":null},h("span",{class:"nm",text:r.name}),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
+    var top=r.n&&r.n===rows[0].n;
+    return h("li",{class:top?"lead":null},h("span",{class:"nm"},top?crown():null,r.name),st,h("span",{class:"n","aria-label":r.n+" of "+total+" summits",text:r.n+"/"+total}));
   }));
 }
 
@@ -601,10 +608,34 @@ function dragScroll(el,onEnd){
 var INKS=["#F7ECD0","#F2C14E","#F59B5B","#F4A6C0","#E07BE0","#B79BF5","#7FB8F5","#6ED8F0","#4FD1B0","#8FD18B","#CDE36A","#B9C0C8"];
 /* handed out in the order people joined, so nobody shares a colour until there are more people than inks */
 function inkOf(uid){
+  var pick=S.data.inks&&S.data.inks[uid];if(INKS.indexOf(pick)>-1)return pick;
   var u=S.data.users,ids=Object.keys(u).sort(function(a,b){return (u[a].since||0)-(u[b].since||0)||(a<b?-1:1)}),i=ids.indexOf(uid);
   if(i<0){var n=0,t=String(uid||"");for(var k=0;k<t.length;k++)n=(n*31+t.charCodeAt(k))>>>0;i=n;}
   return INKS[i%INKS.length];
 }
+
+/* hover (mouse) or a single tap shows who signed; tap and hold is still for editing your own */
+var NAMETAG=null,NAMETIMER=0;
+function hideName(){clearTimeout(NAMETIMER);if(NAMETAG){NAMETAG.remove();NAMETAG=null;}}
+function showName(wall,el,uid,ms){
+  hideName();
+  var r=el.getBoundingClientRect(),w=wall.getBoundingClientRect();
+  NAMETAG=h("span",{class:"sig-who","aria-hidden":"true",text:nameOf(uid),style:"--sig-ink:"+inkOf(uid)+";left:"+((r.left+r.width/2-w.left)/w.width*100)+"%;top:"+Math.max(0,r.top-w.top)+"px"});
+  wall.appendChild(NAMETAG);
+  if(ms)NAMETIMER=setTimeout(hideName,ms);
+}
+function nameOnTouch(wall,el,uid){
+  var t0=0,x0=0,y0=0;
+  el.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse")showName(wall,el,uid,0);});
+  el.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse")hideName();});
+  el.addEventListener("pointerdown",function(e){if(e.pointerType!=="mouse"){t0=Date.now();x0=e.clientX;y0=e.clientY;}});
+  el.addEventListener("pointerup",function(e){
+    if(e.pointerType==="mouse"||!t0)return;
+    var quick=Date.now()-t0<400&&Math.abs(e.clientX-x0)<9&&Math.abs(e.clientY-y0)<9;t0=0;
+    if(quick)showName(wall,el,uid,2500);
+  });
+}
+window.addEventListener("scroll",function(){if(NAMETAG&&NAMETIMER)hideName();},{passive:true});
 
 /* ================= challenges ================= */
 /* issue and accept only; they close when the walk sets off, then read as a list for the pub */
@@ -817,8 +848,9 @@ function wallEl(y){
   var L=wallLayout(S.data,y),moving=M&&M.y===y&&S.me,Hu=moving?M.Hu:L.Hu;
   var wall=h("div",{class:"wall"+(moving?" placing":""),role:"list","aria-label":"Signed by",style:"aspect-ratio:100/"+Hu});
   L.ids.forEach(function(u){
-    var mine=moving&&u===S.me.uid,p=mine?M.pos:L.pos[u],el=h("span",{class:"wsig"+(mine?" mine":""),role:"listitem",style:"--sig-ink:"+inkOf(u)},sigInk(u));
+    var mine=moving&&u===S.me.uid,p=mine?M.pos:L.pos[u],el=h("span",{class:"wsig"+(mine?" mine":""),role:"listitem",style:"--sig-ink:"+(mine&&M.ink?M.ink:inkOf(u))},sigInk(u));
     setPos(el,p,Hu);
+    if(!mine)nameOnTouch(wall,el,u);
     if(mine){
       M.el=el;
       var drag=null;
@@ -851,15 +883,26 @@ function moveControls(y,msg){
   size.value=M.pos.s;tilt.value=M.pos.r;
   size.addEventListener("input",function(){M.pos.s=+size.value;setPos(M.el,M.pos,M.Hu)});
   tilt.addEventListener("input",function(){M.pos.r=+tilt.value;setPos(M.el,M.pos,M.Hu)});
+  var me=S.me.uid;if(!M.ink)M.ink=inkOf(me);
+  var taken={};Object.keys(S.data.users).forEach(function(u){if(u!==me&&!S.data.users[u].removed)taken[inkOf(u)]=(taken[inkOf(u)]||[]).concat(nameOf(u));});
+  var sw=h("div",{class:"inks",role:"radiogroup","aria-label":"Ink colour"},INKS.map(function(c){
+    return h("button",{type:"button",role:"radio","aria-checked":String(c===M.ink),class:"ink"+(taken[c]?" taken":""),style:"--c:"+c,
+      "aria-label":"Ink "+(INKS.indexOf(c)+1)+(taken[c]?", also used by "+andList(taken[c]):""),title:taken[c]?"Also used by "+andList(taken[c]):"",
+      onclick:function(){M.ink=c;sw.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-checked",String(b===this))},this);if(M.el)M.el.style.setProperty("--sig-ink",c);}});}));
   return h("div",{class:"mover"},
     h("p",{class:"small",text:"Drag your signature where you want it."}),
     h("label",{class:"slide"},h("span",{class:"label",text:"Size"}),size),
     h("label",{class:"slide"},h("span",{class:"label",text:"Tilt"}),tilt),
+    h("div",{class:"slide"},h("span",{class:"label",text:"Ink"}),sw),
+    h("p",{class:"small muted",text:"A dot means someone else uses that ink too. Your ink is the same on every year."}),
     h("div",{class:"row"},
       h("button",{class:"btn solid",type:"button",id:"mv-stick",text:"Stick it",onclick:function(){
-        var uid=S.me.uid,p={x:M.pos.x,y:M.pos.y,r:M.pos.r,s:M.pos.s};M=null;
-        saveData(function(d){if(!d.place[y]||typeof d.place[y]!=="object")d.place[y]={};d.place[y][uid]=p;},"Place signature on "+y,msg);}}),
-      h("button",{class:"btn quiet",type:"button",text:"Cancel",onclick:function(){M=null;renderYears()}})));
+        var uid=S.me.uid,p={x:M.pos.x,y:M.pos.y,r:M.pos.r,s:M.pos.s};
+        var ink=M.ink,inkChanged=ink!==inkOf(uid);M=null;
+        saveData(function(d){if(!d.place[y]||typeof d.place[y]!=="object")d.place[y]={};d.place[y][uid]=p;if(inkChanged)d.inks[uid]=ink;},"Place signature on "+y,msg);}}),
+      h("button",{class:"btn quiet",type:"button",text:"Cancel",onclick:function(){M=null;renderYears()}}),
+      h("button",{class:"link",type:"button",text:"Redraw signature",onclick:function(){
+        openSign(function(sig){saveData(function(d){d.sigs[me]=sig},"New signature",msg)});}})));
 }
 function startMove(y){
   var L=wallLayout(S.data,y),p=L.pos[S.me.uid];if(!p)return;
@@ -875,7 +918,7 @@ function openSign(done){
   modal("Sign the summit",h("p",{text:"Sign once with your finger. The same signature goes on every year you were there."}),cv,msg,h("div",{class:"row"},save,clear));
   var r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),x=cv.getContext("2d");
   cv.width=r.width*dpr;cv.height=r.height*dpr;x.scale(dpr,dpr);x.lineCap="round";x.lineJoin="round";x.lineWidth=2.6;
-  x.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--bone").trim()||"#fff";
+  x.strokeStyle=(S.me&&inkOf(S.me.uid))||getComputedStyle(document.documentElement).getPropertyValue("--bone").trim()||"#fff";
   function pt(e){var b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top,b.width,b.height];}
   function norm(p){return [Math.round(Math.max(0,Math.min(SIG_W,p[0]*SIG_W/p[2]))*10)/10,Math.round(Math.max(0,Math.min(SIG_H,p[1]*SIG_H/p[3]))*10)/10];}
   cv.addEventListener("pointerdown",function(e){e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(z){}

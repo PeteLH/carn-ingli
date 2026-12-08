@@ -297,8 +297,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.18.0"></script>
-<script src="app.js?v=1.18.0"></script>
+<script src="config.js?v=1.19.0"></script>
+<script src="app.js?v=1.19.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
@@ -346,6 +346,15 @@ body.attop #chips{transform:translateY(110%)}
 /* mouse drag on photo strips */
 @media (hover:hover) and (pointer:fine){.draggable{cursor:grab}.draggable.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}.draggable.dragging *{pointer-events:none}}
 .draggable img{-webkit-user-drag:none;user-select:none}
+/* ---- your signature: label, ink picker ---- */
+.inks{display:flex;flex-wrap:wrap;gap:8px}
+.ink{position:relative;width:30px;height:30px;border-radius:50%;border:2px solid var(--ink);background:var(--c);cursor:pointer;padding:0}
+.ink[aria-checked="true"]{box-shadow:0 0 0 3px var(--bone)}
+.ink.taken::after{content:"";position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--ink);border:1.5px solid rgba(247,236,208,.7)}
+.sig-tip{scroll-margin-top:84px;margin:0 0 18px 60px;font:500 10.5px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:rgba(247,236,208,.45)}
+.sig-who{position:absolute;z-index:6;transform:translate(-50%,-115%);padding:5px 10px;border-radius:999px;background:var(--ink);border:1.5px solid var(--sig-ink,var(--bone));color:var(--sig-ink,var(--bone));font:700 15px/1 var(--body);white-space:nowrap;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.4);animation:whoIn .15s ease-out}
+@keyframes whoIn{from{opacity:0;transform:translate(-50%,-95%)}to{opacity:1;transform:translate(-50%,-115%)}}
+.crown{display:inline-block;vertical-align:-1px;margin-right:6px}
 /* ---- challenges ---- */
 .chal-link{display:flex;align-items:center;gap:12px;width:100%;max-width:560px;margin:22px 0 4px;padding:14px 16px;border:1.5px solid rgba(247,236,208,.22);border-radius:12px;background:transparent;color:var(--bone);font:inherit;text-align:left;cursor:pointer}
 .chal-link-t{flex:1;font-size:17px}
