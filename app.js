@@ -662,12 +662,48 @@ function chalSub(y){var w=walkOf(y);return chalOpen(y)?"Open until the walk sets
 /* on the page itself: one quiet line that opens the challenges */
 function chalsEl(y){
   if(!chalShow(y))return null;
-  var n=chalsOf(y).length;
-  return h("button",{class:"chal-link",type:"button","aria-label":"Open challenges for "+y+" ("+n+")",onclick:function(){openChals(y)}},
-    h("span",{class:"chal-link-t"},h("b",{text:"Challenges"}),h("span",{text:" · "+n})),
-    h("span",{class:"chal-link-s",text:chalOpen(y)?"Open":"The list"}),
-    h("span",{class:"chal-link-a","aria-hidden":"true",text:"→"}));
+  var n=chalsOf(y).length,mine=chalsForMe(y).length;
+  return h("button",{class:"chal-link",type:"button","aria-label":"Open challenges for "+y+" ("+n+")"+(mine?", "+mine+" for you":""),onclick:function(){openChals(y)}},
+    h("span",{class:"chal-link-t"},h("b",{text:"Challenges"}),h("span",{class:"chal-n",text:String(n)})),
+    mine?h("span",{class:"chal-you",text:mine+" for you"}):h("span",{class:"chal-link-s",text:chalOpen(y)?"Set one":"The list"}),
+    h("span",{class:"chal-link-a","aria-hidden":"true",text:"\u2192"}));
 }
+/* open challenges you could take on that you haven't yet: named ones for you, and open ones */
+function chalsForMe(y){var me=S.me;if(!me||!chalOpen(y))return [];
+  return chalsOf(y).filter(function(c){var acc=c.acc||[];if(acc.indexOf(me.uid)>-1||c.by===me.uid)return false;return c.to?c.to===me.uid:true;});}
+function chalYear(){var t=yearList().filter(isWalkDay)[0];return t||hostYear();}
+/* 3. tell people when they arrive */
+function chalSeen(){try{return JSON.parse(localStorage.getItem("carn-chal-seen")||"[]")}catch(e){return []}}
+function chalMarkSeen(ids){try{var s=chalSeen();ids.forEach(function(i){if(s.indexOf(i)<0)s.push(i)});localStorage.setItem("carn-chal-seen",JSON.stringify(s.slice(-300)))}catch(e){}}
+function chalNotice(){
+  var old=$("#chal-note");if(old)old.remove();
+  if(!S.me)return;
+  var y=chalYear(),seen=chalSeen(),fresh=chalsForMe(y).filter(function(c){return seen.indexOf(c.id)<0});
+  if(!fresh.length)return;
+  var named=fresh.filter(function(c){return c.to}),txt;
+  if(fresh.length===1){var c=fresh[0];txt=c.to?nameOf(c.by)+" has challenged you to "+c.text+" for "+pintsText(c.pints||1)+".":nameOf(c.by)+" set an open challenge: "+c.text+" for "+pintsText(c.pints||1)+".";}
+  else txt="You've got "+fresh.length+" new challenges"+(named.length?", "+named.length+" just for you":"")+".";
+  var ids=fresh.map(function(c){return c.id});
+  var note=h("div",{id:"chal-note",role:"status"},
+    h("p",{class:"note-h",text:fresh.length===1&&fresh[0].to?"You've been called out!":"Fresh challenges!"}),
+    h("p",{},txt),
+    h("div",{class:"row"},
+      h("button",{class:"btn solid",type:"button",text:fresh.length===1?"See it":"See them",onclick:function(){chalMarkSeen(ids);note.remove();openChals(y);}}),
+      h("button",{class:"btn quiet",type:"button",text:"Later",onclick:function(){chalMarkSeen(ids);note.remove();}})));
+  document.body.appendChild(note);
+}
+function waIcon(){var w=document.createElement("span");w.className="wa";w.setAttribute("aria-hidden","true");
+  w.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6a2.5 2.5 0 0 0 1.7-1.2 2 2 0 0 0 .1-1.2c0-.1-.2-.2-.4-.3z"/></svg>';return w;}
+/* stakes drawn as pint glasses: full ones up to "filled", empty after */
+function pintGlass(full){var w=document.createElement("span");w.className="pglass"+(full?" full":"");w.setAttribute("aria-hidden","true");
+  w.innerHTML='<svg viewBox="0 0 20 26" width="16" height="21"><path d="M2.5 2h15l-2 21.5a1.5 1.5 0 0 1-1.5 1.4H6a1.5 1.5 0 0 1-1.5-1.4z" class="g"/><path d="M3.2 8.5h13.6l-1.5 15a1.4 1.4 0 0 1-1.4 1.2H6.1a1.4 1.4 0 0 1-1.4-1.2z" class="b"/><path d="M3.2 8.5c1.6-2.6 3.4-.6 5.2-2.2 1.6 1.4 3.4-.8 5.2.6 1.4-.9 2.5-.4 3.2 1.6z" class="f"/></svg>';return w;}
+function pintGlasses(n,of){var s=document.createElement("span");s.className="pglasses";for(var i=1;i<=of;i++)s.appendChild(pintGlass(i<=n));return s;}
+/* 4. share a challenge straight to WhatsApp */
+function chalShareText(c){
+  var t=c.to?nameOf(c.by)+" has challenged "+nameOf(c.to)+" to "+c.text:nameOf(c.by)+" has set an open challenge: "+c.text;
+  return t+" for "+pintsText(c.pints||1)+". Take it on: "+location.origin+location.pathname+"#challenges";
+}
+function shareChal(c){window.open("https://wa.me/?text="+encodeURIComponent(chalShareText(c)),"_blank","noopener");}
 var CH={y:null};
 function openChals(y){CH.y=y;renderChals();var d=$("#chal-dlg");if(!d.open){d.showModal();try{history.pushState({chal:1},"")}catch(e){}}$("#chal-body").scrollTop=0;}
 function renderChals(){
@@ -677,6 +713,7 @@ function renderChals(){
 }
 function chalBody(y){
   var list=chalsOf(y),open=chalOpen(y),me=S.me,msg=h("p",{class:"small muted",role:"status"});
+  setTimeout(function(){CH.thump=null},900);
   var items=list.map(function(c){
     var acc=(c.acc||[]).filter(function(u){return S.data.users[u]}),mine=me&&acc.indexOf(me.uid)>-1;
     var canAccept=open&&me&&!mine&&(c.to?c.to===me.uid:c.by!==me.uid);
@@ -684,7 +721,7 @@ function chalBody(y){
     if(c.to)status=acc.length?"Accepted":open?"Waiting for "+nameOf(c.to):"Not accepted";
     else status=acc.length?"Accepted by "+andList(acc.map(nameOf)):open?"No takers yet":"No takers";
     var btn=canAccept?h("button",{class:"btn solid",type:"button",text:"Accept",onclick:function(){
-      var b=this;b.disabled=true;b.textContent="Accepting…";
+      var b=this;b.disabled=true;b.textContent="Accepting…";CH.thump=c.id;
       saveData(function(d){if(!chalOpen(y))return false;var x=d.challenges.filter(function(k){return k.id===c.id})[0];
         if(!x)return false;x.acc=Array.isArray(x.acc)?x.acc:[];if(x.acc.indexOf(me.uid)>-1)return false;x.acc.push(me.uid);},
         "Accept a challenge",msg);}}):null;
@@ -694,14 +731,20 @@ function chalBody(y){
       this.disabled=true;
       saveData(function(d){if(!chalOpen(y))return false;var n=d.challenges.length;d.challenges=d.challenges.filter(function(k){return !(k.id===c.id&&k.by===me.uid)});if(d.challenges.length===n)return false;},
         "Delete a challenge",msg);}}):null;
-    return h("li",{class:"chal"+(acc.length?" on":"")},
+    var n=c.pints||1,stamp=acc.length?h("span",{class:"stamp"+(CH.thump===c.id?" thump":"")+(btn?" beside":""),"aria-hidden":"true"},"Accepted",acc.length>1?h("small",{text:"\u00d7"+acc.length}):null)
+      :!open?h("span",{class:"stamp void","aria-hidden":"true",text:"Void"}):null;
+    return h("li",{class:"chal slip"+(acc.length?" on":"")+(CH.thump===c.id&&acc.length?" thumped":"")},
+      h("div",{class:"slip-top"},h("span",{class:"slip-no",text:"No. "+("00"+(list.indexOf(c)+1)).slice(-3)}),h("span",{class:"odds",text:"Odds "+n+"/1"})),
       h("p",{class:"chal-t"},chalSentence(c)),
-      h("div",{class:"chal-foot"},h("span",{class:"pints",text:pintsText(c.pints||1)}),h("span",{class:"chal-s"+(acc.length?" yes":""),text:status}),btn),
-      del?h("div",{class:"chal-own"},del):null);
+      h("div",{class:"chal-foot"},h("span",{class:"glasses","aria-label":pintsText(n)},pintGlasses(n,n),h("span",{class:"glasses-n",text:pintsText(n)})),h("span",{class:"chal-s"+(acc.length?" yes":""),text:status})),
+      stamp,
+      h("div",{class:"chal-acts"},
+        open?h("button",{class:"chal-share",type:"button","aria-label":"Share this challenge on WhatsApp",onclick:function(){shareChal(c)}},waIcon(),h("span",{text:"Share"})):null,
+        del,btn));
   });
   return h("div",{class:"chals"},
     items.length?h("ol",{class:"chal-list"},items):h("p",{class:"muted",text:open?"No challenges yet. Set the first one.":"No challenges this year."}),
-    open&&me?h("div",{class:"row"},h("button",{class:"btn",type:"button",text:"Issue a challenge",onclick:function(){openChallenge(y)}})):null,
+    open&&me?h("div",{class:"row"},h("button",{class:"btn solid",type:"button",text:"Issue a challenge",onclick:function(){openChallenge(y)}})):null,
     open&&!me?h("p",{class:"small muted",text:"Sign in to issue or accept a challenge."}):null,
     msg);
 }
@@ -714,12 +757,13 @@ function openChallenge(y){
     walkers().filter(function(u){return u!==me.uid}).map(function(u){return h("option",{value:u,text:nameOf(u)})})));
   var what=field("Challenge","ch-what","text",{maxlength:"120",required:true,autocomplete:"off"});
   var pints=1,pick=h("div",{class:"pint-pick",role:"radiogroup","aria-label":"Pints"});
-  for(var n=1;n<=5;n++)(function(n){pick.append(h("button",{type:"button",role:"radio","aria-checked":String(n===1),text:String(n),onclick:function(){
-    pints=n;pick.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-checked",String(b.textContent===String(n)))});preview();}}));})(n);
+  function fill(){pick.querySelectorAll("button").forEach(function(b,i){b.setAttribute("aria-checked",String(i+1===pints));b.classList.toggle("on",i<pints);});}
+  for(var n=1;n<=5;n++)(function(n){var b=h("button",{type:"button",role:"radio","aria-checked":String(n===1),"aria-label":pintsText(n),onclick:function(){pints=n;fill();preview();}},pintGlass(true),h("span",{class:"pn",text:String(n)}));pick.append(b);})(n);
+  setTimeout(fill,0);
   var pv=h("p",{class:"chal-t chal-pv"}),note=h("p",{class:"small muted"}),go=h("button",{class:"btn solid",type:"submit",text:"Issue it"});
   function preview(){
-    var t=what.inp.value.trim()||(who.value?"touch the trig point in shorts":"first to the summit with a full pint");
-    what.inp.placeholder=who.value?"touch the trig point in shorts":"first to the summit with a full pint";
+    var ex=who.value?"do a shot of vodka halfway up":"first to neck a can at the summit";
+    var t=what.inp.value.trim()||ex;what.inp.placeholder=ex;
     pv.replaceChildren.apply(pv,chalSentence({by:me.uid,to:who.value||null,text:t}).concat([" · "+pintsText(pints)]));
     note.textContent=who.value?"Only "+nameOf(who.value)+" can accept it.":"Anyone can accept it. Each person who does is taking you on.";
   }
@@ -729,7 +773,11 @@ function openChallenge(y){
       if(!chalOpen(y)){note.textContent="Challenges for "+y+" have closed.";return;}
       busy(go,true,"Issuing…");
       var c={id:code(8),y:y,by:me.uid,to:who.value||null,text:t.slice(0,120),pints:pints,at:Date.now(),acc:[]};
-      saveData(function(d){d.challenges.push(c)},"Issue a challenge",note).then(function(){if(dlg.open)dlg.close()});}},
+      saveData(function(d){d.challenges.push(c)},"Issue a challenge",note).then(function(){
+        if(!chalsOf(y).some(function(k){return k.id===c.id}))return;
+        modal("Challenge set",h("p",{class:"chal-t"},chalSentence(c).concat([" \u00b7 "+pintsText(c.pints)])),
+          h("div",{class:"row"},h("button",{class:"btn solid wa-btn",type:"button",onclick:function(){shareChal(c)}},waIcon(),h("span",{text:"Share on WhatsApp"})),
+            h("button",{class:"btn quiet",type:"button",text:"Done",onclick:function(){dlg.close()}})));});}},
       h("label",{},h("span",{class:"label",text:"Who"}),who),
       what.el,
       h("div",{},h("span",{class:"label",text:"Pints you'll buy if they do it"}),pick),
@@ -1323,6 +1371,8 @@ function route(){
   if(m)return openJoin(m[1]);
   if(location.hash==="#setup")return openSetup();
   if(location.hash==="#admin"&&isAdmin())return openAdmin();
+  if(location.hash==="#challenges"){try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}chalMarkSeen(chalsForMe(chalYear()).map(function(c){return c.id}));return openChals(chalYear());}
+  chalNotice();
 }
 load().then(route).then(function(){return checkLetterbox(false)}).then(function(sw){if(sw)return load()}).catch(function(){}).then(noteSeen);
 window.addEventListener("hashchange",route);
