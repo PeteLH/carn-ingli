@@ -703,6 +703,17 @@ function chalShareText(c){
   var t=c.to?nameOf(c.by)+" has challenged "+nameOf(c.to)+" to "+c.text:nameOf(c.by)+" has set an open challenge: "+c.text;
   return t+" for "+pintsText(c.pints||1)+". Take it on: "+location.origin+location.pathname+"#challenges";
 }
+/* after accepting: offer to tell the group */
+function acceptShareText(c){
+  return "I've accepted "+nameOf(c.by)+"'s challenge: "+c.text+", for "+pintsText(c.pints||1)+". Game on! "+location.origin+location.pathname+"#challenges";
+}
+function acceptedShare(c){
+  modal("Accepted!",
+    h("p",{class:"chal-t"},"You've accepted ",h("b",{text:nameOf(c.by)+"'s"})," challenge to "+c.text+" for "+pintsText(c.pints||1)+"."),
+    h("div",{class:"row"},
+      h("button",{class:"btn solid wa-btn",type:"button",onclick:function(){window.open("https://wa.me/?text="+encodeURIComponent(acceptShareText(c)),"_blank","noopener");dlg.close();}},waIcon(),h("span",{text:"Tell the group on WhatsApp"})),
+      h("button",{class:"btn quiet",type:"button",text:"Not now",onclick:function(){dlg.close()}})));
+}
 function shareChal(c){window.open("https://wa.me/?text="+encodeURIComponent(chalShareText(c)),"_blank","noopener");}
 var CH={y:null};
 function openChals(y){CH.y=y;renderChals();var d=$("#chal-dlg");if(!d.open){d.showModal();try{history.pushState({chal:1},"")}catch(e){}}$("#chal-body").scrollTop=0;}
@@ -724,7 +735,9 @@ function chalBody(y){
       var b=this;b.disabled=true;b.textContent="Accepting…";CH.thump=c.id;
       saveData(function(d){if(!chalOpen(y))return false;var x=d.challenges.filter(function(k){return k.id===c.id})[0];
         if(!x)return false;x.acc=Array.isArray(x.acc)?x.acc:[];if(x.acc.indexOf(me.uid)>-1)return false;x.acc.push(me.uid);},
-        "Accept a challenge",msg);}}):null;
+        "Accept a challenge",msg).then(function(){
+          var x=chalsOf(y).filter(function(k){return k.id===c.id})[0];
+          if(x&&(x.acc||[]).indexOf(me.uid)>-1)setTimeout(function(){acceptedShare(x)},650);});}}):null;
     /* whoever issued it can take it back before the walk sets off; no editing */
     var armed=false,del=open&&me&&c.by===me.uid?h("button",{class:"link chal-del",type:"button",text:"Delete",onclick:function(){
       if(!armed){armed=true;this.textContent="Delete for everyone?";return;}
