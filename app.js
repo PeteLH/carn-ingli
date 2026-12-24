@@ -719,9 +719,11 @@ async function renderWx(){
     var i0=idx[0],t=Math.round(H.temperature_2m[i0]),feel=Math.round(H.apparent_temperature[i0]),
       wind=Math.round(H.wind_speed_10m[i0]),gust=Math.round(Math.max.apply(null,idx.map(function(i){return H.wind_gusts_10m[i]}))),
       rain=Math.max.apply(null,idx.map(function(i){return H.precipitation_probability[i]||0})),code=H.weather_code[i0];
-    box.replaceChildren(
+    var day=parseDay(w.date).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+    box.replaceChildren(h("a",{class:"wx-link",href:"https://open-meteo.com/",target:"_blank",rel:"noopener","aria-label":"Weather on Carn Ingli for "+day+", from Open-Meteo"},
       h("h4",{class:"wx-title"},"Weather on Carn Ingli: ",h("span",{text:wxSummary(H,idx)})),
-      h("div",{class:"wx-hours","aria-label":"Summit forecast for the walk"},idx.map(function(i){return h("div",{class:"wx-hr","aria-label":H.time[i].slice(11,16)+": "+wxWords(H.weather_code[i])+", "+Math.round(H.temperature_2m[i])+" degrees, gusts "+Math.round(H.wind_gusts_10m[i])+" mph"},h("span",{text:H.time[i].slice(11,16)}),wxIcon(H.weather_code[i]),h("b",{text:Math.round(H.temperature_2m[i])+"\u00b0"}),h("span",{text:Math.round(H.wind_gusts_10m[i])+" mph"}));})));
+      h("p",{class:"wx-day",text:day+" \u00b7 on the summit"}),
+      h("div",{class:"wx-hours"},idx.map(function(i){return h("div",{class:"wx-hr","aria-label":H.time[i].slice(11,16)+": "+wxWords(H.weather_code[i])+", "+Math.round(H.temperature_2m[i])+" degrees, gusts "+Math.round(H.wind_gusts_10m[i])+" mph"},h("span",{text:H.time[i].slice(11,16)}),wxIcon(H.weather_code[i]),h("b",{text:Math.round(H.temperature_2m[i])+"\u00b0"}),h("span",{text:Math.round(H.wind_gusts_10m[i])+" mph"}));}))));
     box.hidden=false;
   }catch(e){box.hidden=true;}
   finally{WX.busy=false;}
