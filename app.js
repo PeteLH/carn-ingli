@@ -373,7 +373,7 @@ function renderYears(){
   if(M&&M.live){S.yearsDirty=true;return;}
   if(box.contains(ae)&&ae.tagName==="INPUT"&&ae.type!=="file"&&ae.type!=="range"){S.yearsDirty=true;return;}
   var keep={};box.querySelectorAll(".strip").forEach(function(s){keep[s.dataset.y]=s.scrollLeft});
-  var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),dt=daysTo(),ahead=true;
+  var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),wxEl=$("#wx"),dt=daysTo(),ahead=true;
   var me=S.me,adm=isAdmin();
   var order=yearList(),todayY=order.filter(isWalkDay)[0];
   if(todayY){order=[todayY].concat(order.filter(function(y){return y!==todayY}));}
@@ -417,6 +417,7 @@ function renderYears(){
       title?h("p",{class:"title",text:title}):null,
       strip,
       chalsEl(y),
+      y===(todayY||host)?wxEl:null,
       ln.length?h("ul",{class:"lines"},ln.map(function(l){
         var del=null,armed=false;
         if(me&&(adm||l.by===me.uid))del=h("button",{class:"link",type:"button",text:"Delete",onclick:function(){
@@ -642,6 +643,89 @@ function nameOnTouch(wall,el,uid){
   });
 }
 window.addEventListener("scroll",function(){if(NAMETAG&&NAMETIMER)hideName();},{passive:true});
+
+/* ================= summit forecast ================= */
+/* Open-Meteo: free, no key; asked for the summit itself (347 m), in mph and UK time */
+var WX={lat:51.9996,lon:-4.824,elev:347,key:null,data:null,at:0,busy:false};
+function wxIcon(code){
+  var c=+code,p;
+  var sun='<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>';
+  var cloud='<path d="M7 18.5h10.2a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.4A3.3 3.3 0 0 0 7 18.5z"/>';
+  if(c===0)p=sun;
+  else if(c<=2)p='<g transform="translate(-3 -3) scale(.8)">'+sun+'</g><path d="M9 20h9a3.4 3.4 0 0 0 .3-6.8 4.8 4.8 0 0 0-9.2 1.2A2.8 2.8 0 0 0 9 20z" fill="var(--night)"/>';
+  else if(c===3)p=cloud;
+  else if(c===45||c===48)p='<path d="M4 9h16M3 13h18M5 17h14"/>';
+  else if((c>=51&&c<=67)||(c>=80&&c<=82))p='<path d="M7 14.5h10.2a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.4A3.3 3.3 0 0 0 7 14.5z"/><path d="M8 17.5l-1 3M12 17.5l-1 3M16 17.5l-1 3"/>';
+  else if((c>=71&&c<=77)||c===85||c===86)p='<path d="M7 14.5h10.2a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.4A3.3 3.3 0 0 0 7 14.5z"/><path d="M8 18.5h.01M12 20h.01M16 18.5h.01M10 21.5h.01M14 21.5h.01" stroke-width="2.6"/>';
+  else if(c>=95)p='<path d="M7 14.5h10.2a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.4A3.3 3.3 0 0 0 7 14.5z"/><path d="M12.5 15.5l-2 3.5h3l-2 3.5"/>';
+  else p=cloud;
+  var w=document.createElement("span");w.setAttribute("aria-hidden","true");
+  w.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+  return w.firstChild;
+}
+function wxWords(c){c=+c;
+  if(c===0)return"Clear";if(c<=2)return"Some sun";if(c===3)return"Cloudy";if(c===45||c===48)return"Fog";
+  if(c>=51&&c<=57)return"Drizzle";if(c>=61&&c<=67)return"Rain";if(c>=71&&c<=77)return"Snow";if(c>=80&&c<=82)return"Showers";
+  if(c===85||c===86)return"Snow showers";if(c>=95)return"Thunder";return"Cloudy";}
+/* one word for the walk's hours, worst first */
+function wxSummary(H,idx){
+  function any(f){return idx.some(f)}function max(k){return Math.max.apply(null,idx.map(function(i){return H[k][i]||0}))}
+  var codes=idx.map(function(i){return +H.weather_code[i]}),gust=max("wind_gusts_10m"),rain=max("precipitation_probability"),
+    feel=Math.min.apply(null,idx.map(function(i){return H.apparent_temperature[i]}));
+  if(codes.some(function(c){return c>=95})||gust>=55)return"Stormy";
+  if(codes.some(function(c){return (c>=71&&c<=77)||c===85||c===86}))return"Snowy";
+  if(rain>=60||codes.filter(function(c){return (c>=51&&c<=67)||(c>=80&&c<=82)}).length>=2)return"Wet";
+  if(gust>=35)return"Windy";
+  if(codes.some(function(c){return c===45||c===48}))return"Foggy";
+  if(feel<=0)return"Freezing";
+  if(rain>=30)return"Showery";
+  if(codes.every(function(c){return c<=1}))return"Clear";
+  if(codes.some(function(c){return c<=2}))return"Bright spells";
+  return"Cloudy";
+}
+function compass(d){return["N","NE","E","SE","S","SW","W","NW"][Math.round(((+d%360)+360)%360/45)%8];}
+function wxWalk(){var t=yearList().filter(isWalkDay)[0];return t?walkOf(t):walk();}
+async function loadWx(){
+  var w=wxWalk();if(!w||!w.date)return null;
+  var days=Math.round((parseDay(w.date)-today())/864e5);if(days<0||days>15)return {far:days};
+  var key=w.date;
+  if(WX.key===key&&WX.data&&Date.now()-WX.at<30*60e3)return WX.data;
+  try{var c=JSON.parse(sessionStorage.getItem("carn-wx")||"null");if(c&&c.key===key&&Date.now()-c.at<30*60e3){WX.key=key;WX.data=c.data;WX.at=c.at;return c.data;}}catch(e){}
+  var url="https://api.open-meteo.com/v1/forecast?latitude="+WX.lat+"&longitude="+WX.lon+"&elevation="+WX.elev+
+    "&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m"+
+    "&wind_speed_unit=mph&timezone=Europe%2FLondon&start_date="+w.date+"&end_date="+w.date;
+  var r=await fetch(url);if(!r.ok)throw new Error("forecast "+r.status);
+  var j=await r.json();WX.key=key;WX.data=j;WX.at=Date.now();
+  try{sessionStorage.setItem("carn-wx",JSON.stringify({key:key,data:j,at:WX.at}))}catch(e){}
+  return j;
+}
+function wxTip(t,feel,gust,rain){
+  if(gust>=45)return"Gale on the top: hold onto your hat (and your pint).";
+  if(rain>=60)return"Bring a proper waterproof.";
+  if(feel<=0)return"Feels below freezing up there: gloves and a hat.";
+  if(gust>=30)return"Blowy on the summit: an extra layer.";
+  if(rain<20&&gust<20)return"Cracking day for it.";
+  return"";
+}
+async function renderWx(){
+  var box=$("#wx");if(!box||WX.busy)return;WX.busy=true;
+  try{
+    var j=await loadWx(),w=wxWalk();
+    if(!j){box.hidden=true;return;}
+    if(j.far!=null){box.hidden=true;return;}
+    var H=j.hourly,start=+(String(w.time||"11:00").split(":")[0]);
+    var idx=[0,1,2,3].map(function(k){return H.time.indexOf(w.date+"T"+("0"+(start+k)).slice(-2)+":00")}).filter(function(i){return i>-1});
+    if(!idx.length){box.hidden=true;return;}
+    var i0=idx[0],t=Math.round(H.temperature_2m[i0]),feel=Math.round(H.apparent_temperature[i0]),
+      wind=Math.round(H.wind_speed_10m[i0]),gust=Math.round(Math.max.apply(null,idx.map(function(i){return H.wind_gusts_10m[i]}))),
+      rain=Math.max.apply(null,idx.map(function(i){return H.precipitation_probability[i]||0})),code=H.weather_code[i0];
+    box.replaceChildren(
+      h("h4",{class:"wx-title"},"Weather on Carn Ingli: ",h("span",{text:wxSummary(H,idx)})),
+      h("div",{class:"wx-hours","aria-label":"Summit forecast for the walk"},idx.map(function(i){return h("div",{class:"wx-hr","aria-label":H.time[i].slice(11,16)+": "+wxWords(H.weather_code[i])+", "+Math.round(H.temperature_2m[i])+" degrees, gusts "+Math.round(H.wind_gusts_10m[i])+" mph"},h("span",{text:H.time[i].slice(11,16)}),wxIcon(H.weather_code[i]),h("b",{text:Math.round(H.temperature_2m[i])+"\u00b0"}),h("span",{text:Math.round(H.wind_gusts_10m[i])+" mph"}));})));
+    box.hidden=false;
+  }catch(e){box.hidden=true;}
+  finally{WX.busy=false;}
+}
 
 /* ================= challenges ================= */
 /* issue and accept only; they close when the walk sets off, then read as a list for the pub */
@@ -1366,7 +1450,7 @@ function snow(on){
 }
 
 /* ================= boot ================= */
-function renderAll(){renderAcct();renderWalk();renderYears();renderRoll();}
+function renderAll(){renderAcct();renderWalk();renderYears();renderRoll();renderWx();}
 drawContours();renderAll();
 /* tap the logo: cheers */
 (function(){

@@ -82,6 +82,7 @@ form label{display:flex;flex-direction:column;gap:4px}
     <div class="count" id="count"><span>Date to be decided</span></div>
     <p class="when" id="when"></p>
     <p id="meet" class="muted"></p>
+    <section id="wx" hidden aria-label="Forecast for the summit"></section>
     <div class="row" id="rsvp" hidden>
       <button class="btn" type="button" data-rsvp="in" aria-pressed="false">I'm in</button>
       <button class="btn" type="button" data-rsvp="maybe" aria-pressed="false">Maybe</button>
@@ -160,6 +161,7 @@ form label{display:flex;flex-direction:column;gap:4px}
     <ol class="roll" id="roll"></ol>
     <p id="roll-empty" class="blank">Nobody has joined yet.</p>
     <div class="row"><button class="btn quiet" type="button" id="up">Climb back to the top</button></div>
+    <p class="small muted wx-credit">Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>
     <p class="label" id="ver"></p>
   </section>
 </main>
@@ -298,8 +300,8 @@ dialog::backdrop{background:#09110c}
 .roll li.lead .stones i{background:var(--gorse)}
 </style>
 
-<script src="config.js?v=1.20.1"></script>
-<script src="app.js?v=1.20.1"></script>
+<script src="config.js?v=1.21.0"></script>
+<script src="app.js?v=1.21.0"></script>
 <style>
 /* ---- first screen: the logo alone, plain background, a quiet hint to scroll ---- */
 .top{padding:0 20px 8px}
@@ -362,6 +364,24 @@ body{overflow-wrap:break-word}
 #chips{flex-wrap:nowrap}
 .chal-foot,.ad-tabs{flex-wrap:wrap}
 .people li,.links li{min-width:0}
+/* ---- summit forecast ---- */
+#wx{max-width:560px;margin:26px 0 6px}
+.wx-title{margin:0 0 12px;font:900 18px/1.1 var(--display);letter-spacing:.02em;text-transform:uppercase;color:var(--bone)}
+.wx-title span{color:var(--gorse)}
+.wx-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 10px}
+.wx-h .label{margin:0}
+.wx-main{display:flex;align-items:center;gap:14px}
+.wx-ico{flex:none;width:54px;height:54px;color:var(--bone)}
+.wx-t{font:900 46px/1 var(--display);color:var(--bone)}
+.wx-d{display:flex;flex-direction:column;gap:3px;font-size:15px;color:rgba(247,236,208,.85)}
+.wx-d b{color:var(--bone)}
+.wx-hours{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.wx-hr{display:flex;flex-direction:column;align-items:center;gap:3px;font:500 12px/1.2 var(--mono);color:rgba(247,236,208,.75)}
+.wx-hr svg{width:26px;height:26px;color:var(--bone)}
+.wx-hr b{font:700 15px/1 var(--body);color:var(--bone)}
+.wx-tip{margin:12px 0 0;padding:8px 12px;border-radius:10px;background:var(--gorse);color:var(--bone);font-weight:700;font-size:15px}
+.wx-src{margin:10px 0 0;font-size:11px;color:rgba(247,236,208,.45)}
+.wx-src a{color:inherit}
 /* ---- challenges ---- */
 .chal-link{display:flex;align-items:center;gap:12px;width:100%;max-width:560px;margin:24px 0 6px;padding:16px 18px;border:2.5px solid var(--ink);border-radius:14px;background:var(--gorse);color:var(--bone);font:inherit;text-align:left;cursor:pointer;box-shadow:5px 5px 0 var(--ink)}
 .chal-link:active{transform:translate(2px,2px);box-shadow:3px 3px 0 var(--ink)}
