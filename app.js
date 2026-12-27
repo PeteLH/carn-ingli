@@ -121,9 +121,9 @@ async function update(repo,path,blank,fn,msg,token,tries){
   }
   throw err||new Error("GitHub is slow to catch up. Try again in a moment.");
 }
-var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},inks:{},lines:[],photos:[],challenges:[]};
+var BLANK_DATA={v:1,users:{},rsvp:{},there:{},sigs:{},place:{},inks:{},times:{},lines:[],photos:[],challenges:[]};
 var BLANK_ADMIN={v:1,walks:{},years:{},requestUrl:""};
-function tidyData(d){d=d||{};["users","rsvp","there","sigs","place","inks"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
+function tidyData(d){d=d||{};["users","rsvp","there","sigs","place","inks","times"].forEach(function(k){if(!d[k]||typeof d[k]!=="object")d[k]={}});
   ["lines","photos","challenges"].forEach(function(k){if(!Array.isArray(d[k]))d[k]=[]});return d;}
 function tidyAdmin(a){a=a||{};if(!a.years||typeof a.years!=="object")a.years={};if(typeof a.requestUrl!=="string")a.requestUrl="";
   if(!a.walks||typeof a.walks!=="object")a.walks={};
@@ -418,6 +418,7 @@ function renderYears(){
       strip,
       chalsEl(y),
       y===(todayY||host)?wxEl:null,
+      timesEl(y,isToday),
       ln.length?h("ul",{class:"lines"},ln.map(function(l){
         var del=null,armed=false;
         if(me&&(adm||l.by===me.uid))del=h("button",{class:"link",type:"button",text:"Delete",onclick:function(){
@@ -643,6 +644,48 @@ function nameOnTouch(wall,el,uid){
   });
 }
 window.addEventListener("scroll",function(){if(NAMETAG&&NAMETIMER)hideName();},{passive:true});
+
+/* ================= walk log: set off, summit, back at the pub ================= */
+var STEPS=[["start","Left the Llwyn"],["summit","At the summit"],["back","Back at the pub"]];
+function hhmm(d){return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);}
+function mins(a,b){var x=a.split(":"),y=b.split(":");return (+y[0]*60+ +y[1])-(+x[0]*60+ +x[1]);}
+function dur(m){if(m<0)m+=1440;return m<60?m+" min":Math.floor(m/60)+" h "+(m%60?(m%60)+" min":"").trim();}
+function timesEl(y,isToday){
+  var t=(S.data.times&&S.data.times[y])||{},any=STEPS.some(function(s){return t[s[0]]&&t[s[0]].t});
+  var me=S.me,can=!!me,live=isToday;
+  if(!any&&!(live&&can))return null;
+  var msg=h("p",{class:"small muted",role:"status"});
+  function save(k,val){saveData(function(d){if(!d.times[y]||typeof d.times[y]!=="object")d.times[y]={};
+    if(val)d.times[y][k]={t:val,by:me.uid,at:Date.now()};else delete d.times[y][k];},"Walk time "+y,msg);}
+  var next=live&&can?STEPS.filter(function(s){return !(t[s[0]]&&t[s[0]].t)})[0]:null;
+  var rows=STEPS.map(function(s){
+    var v=t[s[0]],row=h("li",{class:"wt-row"+(v&&v.t?" done":"")});
+    function view(){
+      row.replaceChildren(h("span",{class:"wt-l",text:s[1]}),h("b",{class:"wt-t",text:v&&v.t?v.t:"\u2014"}),
+        v&&v.by&&S.data.users[v.by]?h("span",{class:"wt-by",text:nameOf(v.by)}):h("span",{class:"wt-by"}),
+        can?h("button",{class:"link wt-edit",type:"button",text:v&&v.t?"Edit":"Add","aria-label":(v&&v.t?"Edit ":"Add ")+s[1]+" time",onclick:edit}):null);
+    }
+    function edit(){
+      var inp=h("input",{type:"time",value:(v&&v.t)||hhmm(new Date()),"aria-label":s[1]+" time"});
+      row.replaceChildren(h("span",{class:"wt-l",text:s[1]}),inp,
+        h("button",{class:"btn solid",type:"button",text:"Save",onclick:function(){if(inp.value)save(s[0],inp.value)}}),
+        v&&v.t?h("button",{class:"link",type:"button",text:"Clear",onclick:function(){save(s[0],null)}}):null,
+        h("button",{class:"link",type:"button",text:"Cancel",onclick:view}));
+      inp.focus();
+    }
+    view();return row;
+  });
+  var sum=[];
+  if(t.start&&t.summit)sum.push("Up in "+dur(mins(t.start.t,t.summit.t)));
+  if(t.summit&&t.back)sum.push("down in "+dur(mins(t.summit.t,t.back.t)));
+  if(t.start&&t.back)sum.push("pub to pub "+dur(mins(t.start.t,t.back.t)));
+  return h("section",{class:"wtimes","aria-label":"Walk times "+y},
+    h("h4",{class:"wx-title",text:"Walk log"}),
+    sum.length?h("p",{class:"wt-sum",text:sum.join(" \u00b7 ").replace(/^./,function(c){return c.toUpperCase()})}):null,
+    h("ul",{class:"wt-list"},rows),
+    next?h("button",{class:"btn solid wt-now",type:"button",text:"Log \u201c"+next[1]+"\u201d now",onclick:function(){this.disabled=true;save(next[0],hhmm(new Date()));}}):null,
+    msg);
+}
 
 /* ================= summit forecast ================= */
 /* Open-Meteo: free, no key; asked for the summit itself (347 m), in mph and UK time */
