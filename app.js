@@ -296,6 +296,8 @@ function walk(){
 }
 function daysTo(){return Math.round((parseDay(walk().date)-today())/864e5)}
 function hostYear(){return walk().year}
+/* the next walk stays out of sight until 1 October of its year (admins still see it, to set the date) */
+function nextHidden(){var y=hostYear();return !yearList().some(isWalkDay)&&Date.now()<new Date(y,9,1).getTime();}
 function isWalkDay(y){return walkOf(y).date===dayStamp()}
 function renderWalk(){
   var w=walk(),d=parseDay(w.date),count=$("#count"),who=$("#who"),days=daysTo();
@@ -375,7 +377,10 @@ function renderYears(){
   var keep={};box.querySelectorAll(".strip").forEach(function(s){keep[s.dataset.y]=s.scrollLeft});
   var now=new Date().getFullYear(),host=hostYear(),walkEl=$("#walk"),wxEl=$("#wx"),dt=daysTo(),ahead=true;
   var me=S.me,adm=isAdmin();
-  var order=yearList(),todayY=order.filter(isWalkDay)[0];
+  var order=yearList(),todayY=order.filter(isWalkDay)[0],hideNext=nextHidden();
+  if(hideNext&&!adm){order=order.filter(function(y){return y!==host});
+    /* keep the walk details and forecast in their hidden holder so nothing that updates them goes missing */
+    var park=$("#walk-park");if(park){if(walkEl)park.appendChild(walkEl);if(wxEl)park.appendChild(wxEl);}}
   if(todayY){order=[todayY].concat(order.filter(function(y){return y!==todayY}));}
   document.body.classList.toggle("walkday",!!todayY);snow(!!todayY);
   box.replaceChildren.apply(box,order.map(function(y){
@@ -409,6 +414,7 @@ function renderYears(){
     if(isToday){for(var rk in S.data.rsvp){var rr=S.data.rsvp[rk];if(rr&&rr.for===wd.date&&rr.status==="in")inNames.push(nameOf(rk));}inNames.sort();}
     return h("article",{class:"node year"+(ph.length?" has":"")+(isToday?" today":""),id:"y"+y,"data-chip":isToday?"Today":isHost&&ahead?"Next":"’"+String(y).slice(2),"data-long":String(y)},
       h("p",{class:"label ago",text:tag}),
+      isHost&&hideNext?h("p",{class:"hidden-note",text:"Only admins can see this until 1 October "+y+"."}):null,
       isToday?h("p",{class:"today-h",text:"Walk day"}):null,
       h("h3",{text:y}),
       isToday?h("p",{class:"today-when",text:(wd.time?wd.time+" \u00b7 ":"")+"Start @ The Llwyn"}):null,
@@ -448,11 +454,16 @@ function renderYears(){
       msg);
   }));
   box.querySelectorAll(".strip").forEach(function(s){if(keep[s.dataset.y])s.scrollLeft=keep[s.dataset.y];dragScroll(s);});
+  /* while the next walk is hidden, everyone else gets a "coming soon" in its place */
+  if(hideNext&&!adm)box.insertBefore(h("article",{class:"node year soon",id:"y"+host,"data-chip":"’"+String(host).slice(2),"data-long":String(host)},
+    h("p",{class:"label ago",text:"Next walk"}),
+    h("h3",{text:host}),
+    h("p",{class:"soon-t",text:"Coming soon"})),box.firstChild);
   var arts=box.querySelectorAll("article.node");
   /* one quiet tip, just above the first past walk, for anyone who has signed */
   if(S.me&&S.data.sigs[S.me.uid]&&arts.length>1){
     box.insertBefore(h("p",{class:"sig-tip",id:"sig-tip",text:"Tap and hold to edit your signature"}),arts[1]);}
-  if(arts.length>1){var more=h("a",{class:"hint more",href:"#"+($("#sig-tip")?"sig-tip":arts[1].id),"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
+  if(arts.length>1&&!arts[0].classList.contains("soon")){var more=h("a",{class:"hint more",href:"#"+($("#sig-tip")?"sig-tip":arts[1].id),"aria-label":"Scroll down to past walks"});arts[0].appendChild(more);more.innerHTML='<span>Past walks</span><svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true"><path d="M2 2l10 10L22 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';}
   renderChips();layoutTrail();atTop();
   if($("#chal-dlg")&&$("#chal-dlg").open)renderChals();
 }
@@ -646,6 +657,7 @@ function nameOnTouch(wall,el,uid){
 window.addEventListener("scroll",function(){if(NAMETAG&&NAMETIMER)hideName();},{passive:true});
 
 /* ================= walk log: set off, summit, back at the pub ================= */
+var WTOPEN={};
 var STEPS=[["start","Left the Llwyn"],["summit","At the summit"],["back","Back at the pub"]];
 function hhmm(d){return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);}
 function mins(a,b){var x=a.split(":"),y=b.split(":");return (+y[0]*60+ +y[1])-(+x[0]*60+ +x[1]);}
@@ -679,12 +691,17 @@ function timesEl(y,isToday){
   if(t.start&&t.summit)sum.push("Up in "+dur(mins(t.start.t,t.summit.t)));
   if(t.summit&&t.back)sum.push("down in "+dur(mins(t.summit.t,t.back.t)));
   if(t.start&&t.back)sum.push("pub to pub "+dur(mins(t.start.t,t.back.t)));
-  return h("section",{class:"wtimes","aria-label":"Walk times "+y},
-    h("h4",{class:"wx-title",text:"Walk log"}),
-    sum.length?h("p",{class:"wt-sum",text:sum.join(" \u00b7 ").replace(/^./,function(c){return c.toUpperCase()})}):null,
+  /* folds away: open on walk day, closed in past years */
+  var key="wt-"+y,open=WTOPEN[key]!=null?WTOPEN[key]:!!live;
+  var det=h("details",{class:"wtimes"},
+    h("summary",{},h("span",{class:"wx-title",text:"Walk log"}),
+      sum.length?h("span",{class:"wt-sum",text:sum[0].replace(/^./,function(c){return c.toUpperCase()})}):null),
+    sum.length>1?h("p",{class:"wt-sum all",text:sum.join(" \u00b7 ").replace(/^./,function(c){return c.toUpperCase()})}):null,
     h("ul",{class:"wt-list"},rows),
     next?h("button",{class:"btn solid wt-now",type:"button",text:"Log \u201c"+next[1]+"\u201d now",onclick:function(){this.disabled=true;save(next[0],hhmm(new Date()));}}):null,
     msg);
+  det.open=open;det.addEventListener("toggle",function(){WTOPEN[key]=det.open});
+  return det;
 }
 
 /* ================= summit forecast ================= */
